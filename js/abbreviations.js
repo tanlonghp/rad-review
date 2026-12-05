@@ -20,14 +20,14 @@ export const DEFAULT_ABBREVIATIONS = {
   nt: 'ngấm thuốc',
   ntm: 'ngấm thuốc mạnh',
   knt: 'không ngấm thuốc',
-  hpt: 'hạ phân thùy #',
+  hpt: 'hạ phân thùy',
   dg: 'đường giữa không lệch',
   kdob: 'không thấy dịch tự do ổ bụng',
   khbl: 'không thấy hạch to bệnh lý',
   kdm: 'không giãn đường mật trong và ngoài gan',
   hckt: 'hạn chế khuếch tán trên DWI/ADC',
-  tdd: 'thoát vị đĩa đệm tầng #',
-  rsc: 'rách sụn chêm #'
+  tdd: 'thoát vị đĩa đệm tầng',
+  rsc: 'rách sụn chêm'
 };
 
 export function loadAbbreviations() {
@@ -100,28 +100,21 @@ export function tryExpandAbbreviation(textarea, triggerKey, abbrMap) {
   }
 
   const wordStart = cursorPos - rawWord.length;
-  const hasPlaceholder = replacement.includes('#');
+  const endsWithHash = replacement.endsWith('#');
 
-  // Nếu nhấn Space và KHÔNG có placeholder '#', thêm sẵn dấu cách để gõ tiếp tự nhiên.
-  // Nếu có '#', bôi đen sẵn ký tự '#' đầu tiên để gõ số đo ngay lập tức.
-  const trailingSpace = triggerKey === ' ' && !hasPlaceholder ? ' ' : '';
+  // Nếu nội dung kết thúc bằng '#' (VD: "kích thước #"), giữ nguyên '#' và đặt con trỏ ngay sau '#'
+  // để bác sĩ gõ số đo trực tiếp ("#18 mm") hoặc nhấn Space ("# 18 mm") mà không ghi đè mất '#'.
+  const trailingSpace = triggerKey === ' ' && !endsWithHash ? ' ' : '';
   const finalInsert = replacement + trailingSpace;
 
   const savedScrollTop = textarea.scrollTop;
   textarea.setRangeText(finalInsert, wordStart, cursorPos, 'end');
 
-  if (hasPlaceholder) {
-    const hashOffset = replacement.indexOf('#');
-    const selectStart = wordStart + hashOffset;
-    textarea.setSelectionRange(selectStart, selectStart + 1);
-  } else {
-    const newCaret = wordStart + finalInsert.length;
-    textarea.setSelectionRange(newCaret, newCaret);
-  }
-
+  const newCaret = wordStart + finalInsert.length;
+  textarea.setSelectionRange(newCaret, newCaret);
   textarea.scrollTop = savedScrollTop;
 
-  // Phát sự kiện input để auto-save và highlight backdrop cập nhật đồng bộ
+  // Phát sự kiện input để auto-save và cập nhật thống kê đồng bộ
   textarea.dispatchEvent(new Event('input', { bubbles: true }));
 
   return {
@@ -132,49 +125,11 @@ export function tryExpandAbbreviation(textarea, triggerKey, abbrMap) {
 }
 
 /**
- * Phím tắt F2: nhảy con trỏ đến ký tự '#' tiếp theo và bôi đen sẵn để nhập số đo ngay.
- * Hỗ trợ nhảy vòng từ Findings -> Impression -> Findings.
+ * Đếm số ký tự '#' chưa có con số đi kèm phía sau (VD: "kích thước #", "kích thước # mm", "(#)").
+ * Các số đo hợp lệ như "#18 mm" hoặc "# 18 mm" sẽ KHÔNG bị tính là lỗi.
  */
-export function jumpToNextPlaceholder(textareas) {
-  if (!Array.isArray(textareas) || textareas.length === 0) return false;
-
-  const activeEl = document.activeElement;
-  let startIdx = textareas.indexOf(activeEl);
-  if (startIdx === -1) startIdx = 0;
-
-  const selectHashAt = (el, idx) => {
-    el.focus();
-    el.setSelectionRange(idx, idx + 1);
-    // Cuộn nhẹ tới vùng con trỏ
-    const linesBefore = el.value.slice(0, idx).split('\n').length - 1;
-    const approxLineHeight = parseFloat(getComputedStyle(el).lineHeight) || 24;
-    const targetTop = Math.max(0, linesBefore * approxLineHeight - el.clientHeight * 0.4);
-    el.scrollTo({ top: targetTop, behavior: 'smooth' });
-    return true;
-  };
-
-  // 1. Tìm từ vị trí con trỏ hiện tại trở về cuối ô đang focus
-  const currentEl = textareas[startIdx];
-  const searchFrom = activeEl === currentEl ? currentEl.selectionEnd : 0;
-  const foundInCurrent = currentEl.value.indexOf('#', searchFrom);
-  if (foundInCurrent !== -1) {
-    return selectHashAt(currentEl, foundInCurrent);
-  }
-
-  // 2. Tìm sang các ô tiếp theo theo vòng tròn
-  for (let offset = 1; offset < textareas.length; offset++) {
-    const nextEl = textareas[(startIdx + offset) % textareas.length];
-    const found = nextEl.value.indexOf('#', 0);
-    if (found !== -1) {
-      return selectHashAt(nextEl, found);
-    }
-  }
-
-  // 3. Quay vòng về đầu ô hiện tại
-  const wrapFound = currentEl.value.indexOf('#', 0);
-  if (wrapFound !== -1) {
-    return selectHashAt(currentEl, wrapFound);
-  }
-
-  return false;
+export function countUnfilledHashPlaceholders(text) {
+  if (!text) return 0;
+  const matches = String(text).match(/#(?![ \t]*\d)/g);
+  return matches ? matches.length : 0;
 }

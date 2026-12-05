@@ -1,5 +1,5 @@
 /* ==========================================================================
-   RadReview — Radiology Reading-Room UI & Synchronized Highlight Stylesheet
+   RadReview — Radiology Reading-Room UI Stylesheet
    Default: Low-glare Dark Mode | Toggleable Light Mode
    ========================================================================== */
 
@@ -8,7 +8,7 @@
   --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'JetBrains Mono', 'Cascadia Code', Consolas, monospace;
 
-  /* Shared Editor Metrics — MUST stay identical between backdrop & textarea */
+  /* Editor Metrics */
   --editor-font-size: 14.5px;
   --editor-line-height: 1.65;
   --editor-padding-y: 12px;
@@ -667,32 +667,9 @@ kbd.kbd-light {
   flex-wrap: wrap;
 }
 
-.toggle-inline {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 12px;
-  color: var(--text-secondary);
-  cursor: pointer;
-  user-select: none;
-  padding: 2px 6px;
-  border-radius: 4px;
-}
-
-.toggle-inline:hover {
-  background: var(--bg-hover);
-}
-
-.toggle-inline input {
-  accent-color: var(--accent-primary);
-  cursor: pointer;
-}
-
 .save-status {
   font-size: 11.5px;
   color: var(--text-muted);
-  padding-left: 6px;
-  border-left: 1px solid var(--border-subtle);
 }
 
 .save-status.saving {
@@ -768,145 +745,51 @@ kbd.kbd-light {
   color: var(--success);
 }
 
-.placeholder-hint {
-  font-size: 11.5px;
-  color: var(--sev-medium);
-  font-weight: 500;
-}
-
 .shortcut-hint {
   font-size: 11.5px;
   color: var(--text-muted);
 }
 
 /* ==========================================================================
-   SYNCHRONIZED HIGHLIGHT BACKDROP OVERLAY
-   Backdrop & Textarea MUST share exact typography, box model, wrapping & scrollbar
+   EDITOR TEXTAREA
    ========================================================================== */
-.editor-overlay-wrap {
-  position: relative;
+.editor-textarea {
   flex: 1;
   min-height: 0;
   width: 100%;
-  overflow: hidden;
-  background: var(--bg-input);
-}
-
-.editor-backdrop,
-.editor-textarea {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
   margin: 0;
   border: 0;
   padding: var(--editor-padding-y) var(--editor-padding-x);
   font-family: var(--font-sans);
   font-size: var(--editor-font-size);
   line-height: var(--editor-line-height);
-  letter-spacing: 0;
-  word-spacing: 0;
   font-weight: 400;
   tab-size: 4;
   white-space: pre-wrap;
   overflow-wrap: break-word;
   word-wrap: break-word;
-  overflow-y: scroll;
+  overflow-y: auto;
   overflow-x: hidden;
   box-sizing: border-box;
-}
-
-.editor-backdrop {
-  z-index: 1;
-  pointer-events: none;
-  color: transparent;
-  background: transparent;
-  user-select: none;
-  scrollbar-color: transparent transparent;
-}
-
-/* Make backdrop scrollbar invisible while reserving exact identical width */
-.editor-backdrop::-webkit-scrollbar-thumb {
-  background: transparent;
-}
-.editor-backdrop::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.editor-highlights {
-  color: transparent;
-  white-space: pre-wrap;
-  overflow-wrap: break-word;
-  word-wrap: break-word;
-}
-
-.editor-textarea {
-  z-index: 2;
-  background: transparent;
+  background: var(--bg-input);
   color: var(--text-primary);
   caret-color: var(--accent-primary-hover);
   resize: none;
   outline: none;
 }
 
+.editor-textarea::selection {
+  background: rgba(14, 165, 233, 0.38);
+  color: var(--text-primary);
+}
+
+[data-theme="light"] .editor-textarea::selection {
+  background: rgba(2, 132, 199, 0.25);
+}
+
 .editor-textarea::placeholder {
   color: var(--text-muted);
   opacity: 0.72;
-}
-
-/* Highlight Mark Styling inside Backdrop */
-.hl-mark {
-  color: transparent;
-  border-radius: 3px;
-  transition: background-color 0.16s ease, box-shadow 0.16s ease;
-}
-
-/* Default passive underlines */
-.hl-passive.hl-sev-high {
-  background-color: rgba(239, 68, 68, 0.11);
-  box-shadow: inset 0 -2px 0 rgba(248, 113, 113, 0.75);
-}
-
-.hl-passive.hl-sev-medium {
-  background-color: rgba(245, 158, 11, 0.10);
-  box-shadow: inset 0 -2px 0 rgba(251, 191, 36, 0.7);
-}
-
-.hl-passive.hl-sev-info {
-  background-color: rgba(56, 189, 248, 0.10);
-  box-shadow: inset 0 -2px 0 rgba(56, 189, 248, 0.65);
-}
-
-/* When passive underlines are toggled off */
-.highlights-hidden .hl-passive:not(.hl-hover):not(.hl-flash) {
-  background-color: transparent;
-  box-shadow: none;
-}
-
-/* Vivid red highlight on card hover */
-.hl-mark.hl-hover {
-  background-color: rgba(239, 68, 68, 0.45) !important;
-  box-shadow: 0 0 0 2px rgba(248, 113, 113, 0.85), inset 0 -2px 0 #ef4444 !important;
-}
-
-/* Flash animation when clicking an issue card */
-.hl-mark.hl-flash {
-  animation: radFlashRed 1.3s ease-out;
-}
-
-@keyframes radFlashRed {
-  0% {
-    background-color: rgba(239, 68, 68, 0.78);
-    box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.95);
-  }
-  45% {
-    background-color: rgba(239, 68, 68, 0.52);
-    box-shadow: 0 0 0 2px rgba(248, 113, 113, 0.85);
-  }
-  100% {
-    background-color: rgba(239, 68, 68, 0.2);
-    box-shadow: inset 0 -2px 0 rgba(248, 113, 113, 0.85);
-  }
 }
 
 /* Editor Footer */
@@ -1267,13 +1150,16 @@ kbd.kbd-light {
 
 /* Individual Issue Card Item */
 .issue-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
   padding: 9px 11px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-subtle);
   border-left-width: 3px;
   background: var(--bg-input);
   cursor: pointer;
-  transition: transform 0.1s, border-color 0.15s, background 0.15s;
+  transition: opacity 0.16s ease, filter 0.16s ease, border-color 0.15s, background 0.15s;
 }
 
 .issue-item.sev-high { border-left-color: var(--sev-high); }
@@ -1283,11 +1169,38 @@ kbd.kbd-light {
 .issue-item:hover {
   background: var(--bg-hover);
   border-color: var(--border-strong);
-  border-left-color: var(--sev-high);
 }
 
-.issue-item.resolved {
-  opacity: 0.56;
+.issue-item.dismissed {
+  opacity: 0.4;
+  filter: grayscale(0.5);
+}
+
+.issue-item.dismissed:hover {
+  opacity: 0.68;
+}
+
+.issue-check-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 2px 2px 0;
+  margin-top: 1px;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.issue-checkbox {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent-primary);
+  cursor: pointer;
+}
+
+.issue-content {
+  flex: 1;
+  min-width: 0;
 }
 
 .issue-meta-row {
@@ -1306,7 +1219,7 @@ kbd.kbd-light {
   flex-wrap: wrap;
 }
 
-.badge-sev, .badge-sec, .badge-resolved {
+.badge-sev, .badge-sec, .badge-dismissed, .badge-resolved {
   font-size: 10.5px;
   font-weight: 700;
   padding: 1px 6px;
@@ -1319,10 +1232,14 @@ kbd.kbd-light {
 .badge-sev.medium { background: var(--sev-medium-bg); color: var(--sev-medium); }
 .badge-sev.info { background: var(--sev-info-bg); color: var(--sev-info); }
 
-.badge-sec {
+.badge-sec, .badge-dismissed {
   background: var(--bg-elevated);
   color: var(--text-secondary);
   border: 1px solid var(--border-subtle);
+}
+
+.badge-dismissed {
+  color: var(--text-muted);
 }
 
 .badge-resolved {

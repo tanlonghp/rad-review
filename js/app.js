@@ -2,9 +2,9 @@
  * js/app.js
  * Điều phối trạng thái ứng dụng RadReview:
  * - Tự động lưu nháp & Hàng đợi ca đang đọc dở (Hold Queue)
- * - Bộ mẫu báo cáo, gõ tắt Space/Tab, phím tắt F2 và Ctrl+Enter
+ * - Bộ mẫu báo cáo, gõ tắt Space/Tab, phím tắt Ctrl+Enter và cảnh báo dấu '#' chưa điền số
  * - Tích hợp AI đa nhà cung cấp (Gemini & DeepSeek) + chế độ mô phỏng Demo
- * - Kết nối 4 thẻ kết quả với lớp nền Highlight đồng bộ
+ * - Kết nối 4 thẻ kết quả với bôi đen trực tiếp trên ô soạn thảo & checkbox đánh dấu lỗi đã xem
  */
 
 import {
@@ -19,15 +19,13 @@ import {
   saveAbbreviations,
   resetAbbreviations,
   tryExpandAbbreviation,
-  jumpToNextPlaceholder
+  countUnfilledHashPlaceholders
 } from './abbreviations.js';
 
 import {
   reviewRadiologyReport,
   formatVnd
 } from './api.js';
-
-import { HighlightEditor } from './highlighter.js';
 
 // ============================================================================
 // STORAGE KEYS & DEFAULTS
@@ -46,8 +44,7 @@ const DEFAULT_SETTINGS = {
   geminiApiKey: '',
   deepseekApiKey: '',
   usdToVnd: 25500,
-  customRules: '',
-  showHighlights: true
+  customRules: ''
 };
 
 // ============================================================================
@@ -60,9 +57,10 @@ const state = {
   queue: [],
   sessionStats: { count: 0, totalTokens: 0, totalVnd: 0 },
   flattenedIssues: [],
-  matchedIssueIds: {
-    findings: new Set(),
-    impression: new Set()
+  issuesByGroup: {
+    logic: [],
+    terminology: [],
+    missing: []
   },
   undoSnapshot: null,
   isReviewing: false,
@@ -81,7 +79,8 @@ function createEmptyDraft(templateId = 'ct_abdomen') {
     updatedAt: Date.now(),
     aiResult: null,
     lastUsage: null,
-    isDemo: false
+    isDemo: false,
+    dismissedIssueIds: []
   };
 }
 
@@ -97,10 +96,9 @@ function cacheDom() {
     'btnToggleQueue', 'queueCountBadge', 'btnThemeToggle', 'btnOpenSettings',
     'queueBar', 'btnHoldAndNew', 'btnCloseQueue', 'queueList',
     'mobileIssueBadge',
-    'clinicalContext', 'btnLoadSample', 'btnNextField', 'btnHoldCase', 'btnClearEditor',
-    'toggleHighlights', 'saveStatus',
-    'findingsWrap', 'findingsBackdrop', 'findingsHighlights', 'findingsInput', 'findingsPlaceholderHint',
-    'impressionWrap', 'impressionBackdrop', 'impressionHighlights', 'impressionInput', 'impressionPlaceholderHint',
+    'clinicalContext', 'btnLoadSample', 'btnHoldCase', 'btnClearEditor',
+    'saveStatus',
+    'findingsInput', 'impressionInput',
     'btnCopyDraft', 'wordCountMeta', 'abbrFeedback', 'btnUndoApply', 'btnReviewAI',
     'reviewStatusPill', 'lastTokenText', 'sessionCostText', 'reviewBody',
     'reviewEmptyState', 'btnEmptyOpenSettings', 'btnRunDemoReview',
@@ -130,47 +128,104 @@ function cacheDom() {
 }
 
 // ============================================================================
-// HIGHLIGHT EDITORS
+// TEXT SELECTION (BÔI ĐEN CỤM TỪ LỖI TRÊN TEXTAREA)
 // ============================================================================
-let findingsHighlighter = null;
-let impressionHighlighter = null;
-
-function initHighlighters() {
-  const handleMatchChange = (section, matchedSet) => {
-    state.matchedIssueIds[section] = matchedSet;
-    updateResolvedIssueCards();
-  };
-
-  findingsHighlighter = new HighlightEditor({
-    section: 'findings',
-    wrapEl: dom.findingsWrap,
-    backdropEl: dom.findingsBackdrop,
-    highlightsEl: dom.findingsHighlights,
-    textareaEl: dom.findingsInput,
-    onMatchChange: handleMatchChange
-  });
-
-  impressionHighlighter = new HighlightEditor({
-    section: 'impression',
-    wrapEl: dom.impressionWrap,
-    backdropEl: dom.impressionBackdrop,
-    highlightsEl: dom.impressionHighlights,
-    textareaEl: dom.impressionInput,
-    onMatchChange: handleMatchChange
-  });
-
-  applyHighlightVisibility();
+function escapeRegExp(str) {
+  return String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-function getHighlighter(section) {
-  return section === 'impression' ? impressionHighlighter : findingsHighlighter;
+function findQuoteRange(text, quote) {
+  if (!text || !quote) return null;
+  const cleanQuote = quote.trim();
+  if (!cleanQuote) return null;
+
+  // 1. Khớp nguyên văn chính xác
+  const exactIdx = text.indexOf(cleanQuote);
+  if (exactIdx !== -1) {
+    return { start: exactIdx, end: exactIdx + cleanQuote.length };
+  }
+
+  // 2. Khớp không phân biệt hoa thường
+  const lowerIdx = text.toLowerCase().indexOf(cleanQuote.toLowerCase());
+  if (lowerIdx !== -1) {
+    return { start: lowerIdx, end: lowerIdx + cleanQuote.length };
+  }
+
+  // 3. Khớp dung sai khoảng trắng / xuống dòng
+  const tokens = cleanQuote.split(/\s+/).filter(Boolean).map(escapeRegExp);
+  if (tokens.length > 0) {
+    const pattern = new RegExp(tokens.join('\\s+'), 'i');
+    const match = pattern.exec(text);
+    if (match) {
+      return { start: match.index, end: match.index + match[0].length };
+    }
+  }
+
+  return null;
 }
 
-function applyHighlightVisibility() {
-  const show = Boolean(state.settings.showHighlights);
-  dom.toggleHighlights.checked = show;
-  findingsHighlighter?.setShowPassive(show);
-  impressionHighlighter?.setShowPassive(show);
+function getTextareaForSection(section) {
+  return section === 'impression' ? dom.impressionInput : dom.findingsInput;
+}
+
+function measureTextOffsetTop(textarea, charIndex) {
+  const cs = getComputedStyle(textarea);
+  const mirror = document.createElement('div');
+  mirror.style.position = 'fixed';
+  mirror.style.top = '-99999px';
+  mirror.style.left = '-99999px';
+  mirror.style.visibility = 'hidden';
+  mirror.style.pointerEvents = 'none';
+  mirror.style.whiteSpace = 'pre-wrap';
+  mirror.style.overflowWrap = 'break-word';
+  mirror.style.wordWrap = 'break-word';
+  mirror.style.boxSizing = 'border-box';
+  mirror.style.width = `${textarea.clientWidth}px`;
+  mirror.style.fontFamily = cs.fontFamily;
+  mirror.style.fontSize = cs.fontSize;
+  mirror.style.fontWeight = cs.fontWeight;
+  mirror.style.lineHeight = cs.lineHeight;
+  mirror.style.letterSpacing = cs.letterSpacing;
+  mirror.style.paddingTop = cs.paddingTop;
+  mirror.style.paddingRight = cs.paddingRight;
+  mirror.style.paddingBottom = '0';
+  mirror.style.paddingLeft = cs.paddingLeft;
+  mirror.style.tabSize = cs.tabSize;
+
+  mirror.textContent = (textarea.value || '').slice(0, charIndex);
+  const marker = document.createElement('span');
+  marker.textContent = '\u200b';
+  mirror.appendChild(marker);
+
+  document.body.appendChild(mirror);
+  const top = marker.offsetTop;
+  mirror.remove();
+  return top;
+}
+
+function selectIssueInEditor(issue) {
+  if (!issue) return false;
+  const textarea = getTextareaForSection(issue.section);
+  const range = findQuoteRange(textarea.value || '', issue.exact_quote);
+  if (!range) {
+    textarea.focus();
+    return false;
+  }
+
+  const offsetTop = measureTextOffsetTop(textarea, range.start);
+  const targetScrollTop = Math.max(0, offsetTop - textarea.clientHeight / 2 + 16);
+
+  textarea.focus({ preventScroll: true });
+  textarea.setSelectionRange(range.start, range.end);
+  textarea.scrollTo({ top: targetScrollTop, behavior: 'smooth' });
+  return true;
+}
+
+function countUnfilledHashesInDraft(findingsText, impressionText) {
+  return (
+    countUnfilledHashPlaceholders(findingsText) +
+    countUnfilledHashPlaceholders(impressionText)
+  );
 }
 
 // ============================================================================
@@ -203,7 +258,11 @@ function loadPersistedState() {
     if (rawDraft) {
       const parsed = JSON.parse(rawDraft);
       if (parsed && typeof parsed === 'object') {
-        state.draft = { ...createEmptyDraft(), ...parsed };
+        state.draft = {
+          ...createEmptyDraft(),
+          ...parsed,
+          dismissedIssueIds: Array.isArray(parsed.dismissedIssueIds) ? parsed.dismissedIssueIds : []
+        };
       }
     }
   } catch (err) {
@@ -367,8 +426,6 @@ function syncDraftToInputs() {
 
   updateChecklistBadge();
   updateEditorMetrics();
-  findingsHighlighter.render();
-  impressionHighlighter.render();
 
   if (state.draft.aiResult) {
     renderReviewResults(state.draft.aiResult, state.draft.lastUsage, state.draft.isDemo);
@@ -384,15 +441,6 @@ function updateEditorMetrics() {
   const words = combined ? combined.split(/\s+/).length : 0;
   const chars = fText.length + iText.length;
   dom.wordCountMeta.textContent = `${words} từ • ${chars} ký tự`;
-
-  const fHashes = (fText.match(/#/g) || []).length;
-  const iHashes = (iText.match(/#/g) || []).length;
-
-  dom.findingsPlaceholderHint.textContent = fHashes > 0 ? `Còn ${fHashes} mục # (F2)` : '';
-  dom.findingsPlaceholderHint.classList.toggle('hidden', fHashes === 0);
-
-  dom.impressionPlaceholderHint.textContent = iHashes > 0 ? `Còn ${iHashes} mục # (F2)` : '';
-  dom.impressionPlaceholderHint.classList.toggle('hidden', iHashes === 0);
 }
 
 function showAbbrFeedback(key, value) {
@@ -469,7 +517,11 @@ function switchToQueuedCase(caseId) {
     state.queue.unshift(currentSnapshot);
   }
 
-  state.draft = targetCase;
+  state.draft = {
+    ...createEmptyDraft(),
+    ...targetCase,
+    dismissedIssueIds: Array.isArray(targetCase.dismissedIssueIds) ? targetCase.dismissedIssueIds : []
+  };
   state.undoSnapshot = null;
   dom.btnUndoApply.classList.add('hidden');
 
@@ -500,8 +552,7 @@ function setReviewViewState(view) {
 
 function resetReviewPanelToEmpty() {
   state.flattenedIssues = [];
-  findingsHighlighter.clearIssues();
-  impressionHighlighter.clearIssues();
+  state.issuesByGroup = { logic: [], terminology: [], missing: [] };
   dom.reviewStatusPill.textContent = 'Sẵn sàng';
   dom.reviewStatusPill.className = 'status-pill idle';
   dom.mobileIssueBadge.classList.add('hidden');
@@ -528,6 +579,11 @@ async function runAIReview() {
     showToast('Vui lòng nhập nội dung Mô tả hoặc Kết luận trước khi rà soát.', 'warning');
     dom.findingsInput.focus();
     return;
+  }
+
+  const unfilledCount = countUnfilledHashesInDraft(findings, impression);
+  if (unfilledCount > 0) {
+    showToast(`Cảnh báo: Còn ${unfilledCount} vị trí dấu "#" chưa điền số!`, 'warning');
   }
 
   state.isReviewing = true;
@@ -582,6 +638,7 @@ async function runAIReview() {
     state.draft.aiResult = result;
     state.draft.lastUsage = usage;
     state.draft.isDemo = false;
+    state.draft.dismissedIssueIds = [];
     saveDraftNow();
 
     renderReviewResults(result, usage, false);
@@ -601,7 +658,7 @@ async function runAIReview() {
 }
 
 /**
- * Chạy thử giao diện 4 thẻ + lớp Highlight đồng bộ với ca mẫu có lỗi mà không cần API Key.
+ * Chạy thử giao diện 4 thẻ + bôi đen cụm từ lỗi với ca mẫu mà không cần API Key.
  */
 function runDemoSimulation() {
   // Nếu ô soạn thảo đang trống hoặc khác ca mẫu, tự nạp ca mẫu để exact_quote khớp 100%
@@ -625,11 +682,12 @@ function runDemoSimulation() {
   state.draft.aiResult = JSON.parse(JSON.stringify(DEMO_REVIEW_RESULT));
   state.draft.lastUsage = demoUsage;
   state.draft.isDemo = true;
+  state.draft.dismissedIssueIds = [];
   saveDraftNow();
 
   dom.reviewErrorState.classList.add('hidden');
   renderReviewResults(state.draft.aiResult, demoUsage, true);
-  showToast('Đã tải kết quả mô phỏng! Rê chuột hoặc bấm vào thẻ lỗi để thử bôi đỏ đồng bộ.');
+  showToast('Đã tải kết quả mô phỏng! Bấm vào thẻ lỗi để bôi đen cụm từ cần sửa, hoặc tích checkbox để đánh dấu đã xem.');
 
   if (window.innerWidth <= 960) {
     setMobilePane('review');
@@ -637,12 +695,64 @@ function runDemoSimulation() {
 }
 
 // ============================================================================
-// RENDER 4 AI CARDS & SYNC WITH HIGHLIGHT BACKDROP OVERLAY
+// RENDER 4 AI CARDS & TEXT SELECTION / CHECKBOX DISMISSAL
 // ============================================================================
+function isIssueDismissed(issueId) {
+  return Array.isArray(state.draft.dismissedIssueIds) && state.draft.dismissedIssueIds.includes(issueId);
+}
+
+function toggleIssueDismissed(issueId, dismissed) {
+  const set = new Set(Array.isArray(state.draft.dismissedIssueIds) ? state.draft.dismissedIssueIds : []);
+  if (dismissed) {
+    set.add(issueId);
+  } else {
+    set.delete(issueId);
+  }
+  state.draft.dismissedIssueIds = Array.from(set);
+  scheduleSaveDraft();
+
+  const cardEl = dom.reviewResults.querySelector(`.issue-item[data-issue-id="${CSS.escape(issueId)}"]`);
+  const badgeEl = dom.reviewResults.querySelector(`[data-dismissed-badge="${CSS.escape(issueId)}"]`);
+  if (cardEl) {
+    cardEl.classList.toggle('dismissed', dismissed);
+  }
+  if (badgeEl) {
+    badgeEl.classList.toggle('hidden', !dismissed);
+  }
+
+  updateIssueCounts();
+}
+
+function updateIssueCounts() {
+  const groups = [
+    { items: state.issuesByGroup.logic, countEl: dom.countLogic },
+    { items: state.issuesByGroup.terminology, countEl: dom.countTerminology },
+    { items: state.issuesByGroup.missing, countEl: dom.countMissing }
+  ];
+
+  let totalRemaining = 0;
+
+  for (const { items, countEl } of groups) {
+    const total = items.length;
+    const remainingItems = items.filter((i) => !isIssueDismissed(i.id));
+    const remaining = remainingItems.length;
+    totalRemaining += remaining;
+
+    countEl.textContent = remaining === total ? String(total) : `${remaining}/${total}`;
+    countEl.classList.toggle(
+      'has-high',
+      remainingItems.some((i) => i.severity === 'high')
+    );
+  }
+
+  dom.mobileIssueBadge.textContent = String(totalRemaining);
+  dom.mobileIssueBadge.classList.toggle('hidden', totalRemaining === 0);
+}
+
 function renderReviewResults(result, usage, isDemo = false) {
   setReviewViewState('results');
 
-  // Gắn ID ổn định cho từng mục lỗi để liên kết giữa thẻ bên phải & <mark> bên trái
+  // Gắn ID ổn định cho từng mục lỗi để lưu trạng thái checkbox & liên kết bôi đen
   const withIds = (list, prefix) =>
     (list || []).map((item, idx) => ({
       ...item,
@@ -653,6 +763,11 @@ function renderReviewResults(result, usage, isDemo = false) {
   const termItems = withIds(result.terminology_and_grading, 'term');
   const missingItems = withIds(result.missing_details, 'missing');
 
+  state.issuesByGroup = {
+    logic: logicItems,
+    terminology: termItems,
+    missing: missingItems
+  };
   state.flattenedIssues = [...logicItems, ...termItems, ...missingItems];
 
   const totalIssues = state.flattenedIssues.length;
@@ -671,18 +786,18 @@ function renderReviewResults(result, usage, isDemo = false) {
       ? 'status-pill error'
       : 'status-pill done';
 
-  dom.mobileIssueBadge.textContent = String(totalIssues);
-  dom.mobileIssueBadge.classList.toggle('hidden', totalIssues === 0);
-
   updateStatsBar(usage);
 
   // Summary Banner
   dom.reviewSummaryBanner.textContent = result.summary || 'Đã hoàn tất rà soát bản nháp.';
 
   // Render Cards 1, 2, 3
-  renderIssueCardList(dom.listLogic, dom.countLogic, logicItems, 'Không phát hiện lỗi logic hay mâu thuẫn Mô tả – Kết luận.');
-  renderIssueCardList(dom.listTerminology, dom.countTerminology, termItems, 'Thuật ngữ phương tiện phù hợp, không có gợi ý phân độ bổ sung.');
-  renderIssueCardList(dom.listMissing, dom.countMissing, missingItems, 'Các chi tiết mô tả cơ bản đã tương đối đầy đủ.');
+  renderIssueCardList(dom.listLogic, logicItems, 'Không phát hiện lỗi logic hay mâu thuẫn Mô tả – Kết luận.');
+  renderIssueCardList(dom.listTerminology, termItems, 'Thuật ngữ phương tiện phù hợp, không có gợi ý phân độ bổ sung.');
+  renderIssueCardList(dom.listMissing, missingItems, 'Các chi tiết mô tả cơ bản đã tương đối đầy đủ.');
+
+  updateIssueCounts();
+  updateResolvedIssueCards();
 
   // Render Card 4: Revised Complete Report (tô nổi các thẻ [cần bổ sung ...])
   const formatRevisedHtml = (text) => {
@@ -695,19 +810,9 @@ function renderReviewResults(result, usage, isDemo = false) {
 
   dom.revisedFindings.innerHTML = formatRevisedHtml(result.revised_report?.findings);
   dom.revisedImpression.innerHTML = formatRevisedHtml(result.revised_report?.impression);
-
-  // Đẩy toàn bộ issues sang 2 lớp Highlight Backdrop Overlay
-  findingsHighlighter.setIssues(state.flattenedIssues);
-  impressionHighlighter.setIssues(state.flattenedIssues);
 }
 
-function renderIssueCardList(containerEl, countEl, items, emptyText) {
-  countEl.textContent = String(items.length);
-  countEl.classList.toggle(
-    'has-high',
-    items.some((i) => i.severity === 'high')
-  );
-
+function renderIssueCardList(containerEl, items, emptyText) {
   if (items.length === 0) {
     containerEl.innerHTML = `<div class="issue-empty">✓ ${escapeHtml(emptyText)}</div>`;
     return;
@@ -719,56 +824,78 @@ function renderIssueCardList(containerEl, countEl, items, emptyText) {
     info: 'Gợi ý'
   };
 
+  const issueById = new Map(items.map((item) => [item.id, item]));
+
   containerEl.innerHTML = items
     .map((item) => {
       const secLabel = item.section === 'impression' ? 'Kết luận' : 'Mô tả';
+      const dismissed = isIssueDismissed(item.id);
       const quoteHtml = item.exact_quote
         ? `<div class="issue-quote">“${escapeHtml(item.exact_quote)}”</div>`
         : '';
 
       return `
         <div
-          class="issue-item sev-${escapeHtml(item.severity)}"
+          class="issue-item sev-${escapeHtml(item.severity)}${dismissed ? ' dismissed' : ''}"
           data-issue-id="${escapeHtml(item.id)}"
           data-section="${escapeHtml(item.section)}"
           tabindex="0"
           role="button"
-          title="Rê chuột để bôi đỏ • Bấm để nhảy tới đúng dòng và bôi đen cụm từ cần sửa"
+          title="Bấm để nhảy tới đúng dòng và bôi đen cụm từ cần sửa"
         >
-          <div class="issue-meta-row">
-            <div class="issue-badges">
-              <span class="badge-sev ${escapeHtml(item.severity)}">${escapeHtml(sevLabels[item.severity] || 'Lưu ý')}</span>
-              <span class="badge-sec">${escapeHtml(secLabel)}</span>
-              <span class="badge-resolved hidden" data-resolved-badge="${escapeHtml(item.id)}">Đã chỉnh sửa</span>
+          <label class="issue-check-wrap" title="Đánh dấu đã xem / không cần quan tâm nữa">
+            <input
+              type="checkbox"
+              class="issue-checkbox"
+              data-check-issue="${escapeHtml(item.id)}"
+              aria-label="Đánh dấu đã xem lỗi này"
+              ${dismissed ? 'checked' : ''}
+            />
+          </label>
+          <div class="issue-content">
+            <div class="issue-meta-row">
+              <div class="issue-badges">
+                <span class="badge-sev ${escapeHtml(item.severity)}">${escapeHtml(sevLabels[item.severity] || 'Lưu ý')}</span>
+                <span class="badge-sec">${escapeHtml(secLabel)}</span>
+                <span class="badge-dismissed${dismissed ? '' : ' hidden'}" data-dismissed-badge="${escapeHtml(item.id)}">Đã xem</span>
+                <span class="badge-resolved hidden" data-resolved-badge="${escapeHtml(item.id)}">Đã chỉnh sửa</span>
+              </div>
+              <span class="issue-locate-hint">${item.exact_quote ? 'Bấm để bôi đen →' : ''}</span>
             </div>
-            <span class="issue-locate-hint">${item.exact_quote ? 'Bấm để sửa →' : ''}</span>
+            ${quoteHtml}
+            <p class="issue-desc">${escapeHtml(item.issue)}</p>
+            ${item.suggestion ? `<p class="issue-suggestion"><strong>Gợi ý:</strong> ${escapeHtml(item.suggestion)}</p>` : ''}
           </div>
-          ${quoteHtml}
-          <p class="issue-desc">${escapeHtml(item.issue)}</p>
-          ${item.suggestion ? `<p class="issue-suggestion"><strong>Gợi ý:</strong> ${escapeHtml(item.suggestion)}</p>` : ''}
         </div>
       `;
     })
     .join('');
 
-  // Gắn tương tác Hover & Click cho từng thẻ lỗi
+  // Gắn tương tác Checkbox & Click bôi đen cho từng thẻ lỗi
   containerEl.querySelectorAll('.issue-item').forEach((cardEl) => {
     const issueId = cardEl.dataset.issueId;
-    const section = cardEl.dataset.section;
+    const issue = issueById.get(issueId);
+    const checkWrap = cardEl.querySelector('.issue-check-wrap');
+    const checkbox = cardEl.querySelector('.issue-checkbox');
 
-    cardEl.addEventListener('mouseenter', () => {
-      getHighlighter(section).setHoveredIssue(issueId);
-    });
+    if (checkWrap) {
+      checkWrap.addEventListener('click', (e) => {
+        e.stopPropagation();
+      });
+    }
 
-    cardEl.addEventListener('mouseleave', () => {
-      getHighlighter(section).setHoveredIssue(null);
-    });
+    if (checkbox) {
+      checkbox.addEventListener('change', (e) => {
+        e.stopPropagation();
+        toggleIssueDismissed(issueId, checkbox.checked);
+      });
+    }
 
     const activateCard = () => {
       if (window.innerWidth <= 960) {
         setMobilePane('editor');
       }
-      const located = getHighlighter(section).focusIssue(issueId);
+      const located = selectIssueInEditor(issue);
       if (!located) {
         showToast('Cụm từ này không còn khớp nguyên văn (có thể bạn đã chỉnh sửa).', 'warning');
       }
@@ -776,6 +903,7 @@ function renderIssueCardList(containerEl, countEl, items, emptyText) {
 
     cardEl.addEventListener('click', activateCard);
     cardEl.addEventListener('keydown', (e) => {
+      if (e.target === checkbox) return;
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
         activateCard();
@@ -785,16 +913,15 @@ function renderIssueCardList(containerEl, countEl, items, emptyText) {
 }
 
 /**
- * Đánh dấu nhẹ các thẻ lỗi có exact_quote đã được bác sĩ sửa trực tiếp trong bản nháp.
+ * Gắn nhãn "Đã chỉnh sửa" cho các thẻ lỗi có exact_quote không còn trong bản nháp.
  */
 function updateResolvedIssueCards() {
   for (const issue of state.flattenedIssues) {
     if (!issue.exact_quote) continue;
-    const isStillPresent = state.matchedIssueIds[issue.section]?.has(issue.id);
-    const cardEl = dom.reviewResults.querySelector(`.issue-item[data-issue-id="${CSS.escape(issue.id)}"]`);
+    const textarea = getTextareaForSection(issue.section);
+    const isStillPresent = Boolean(findQuoteRange(textarea.value || '', issue.exact_quote));
     const badgeEl = dom.reviewResults.querySelector(`[data-resolved-badge="${CSS.escape(issue.id)}"]`);
-    if (cardEl && badgeEl) {
-      cardEl.classList.toggle('resolved', !isStillPresent);
+    if (badgeEl) {
       badgeEl.classList.toggle('hidden', isStillPresent);
     }
   }
@@ -819,10 +946,11 @@ function applySelectedTemplate() {
   state.draft.aiResult = null;
   state.draft.lastUsage = null;
   state.draft.isDemo = false;
+  state.draft.dismissedIssueIds = [];
 
   saveDraftNow();
   syncDraftToInputs();
-  showToast(`Đã nạp mẫu ${tpl.name}. Nhấn F2 để nhảy nhanh qua các vị trí #.`);
+  showToast(`Đã nạp mẫu ${tpl.name}.`);
 }
 
 function loadSampleErrorCase(silent = false) {
@@ -833,6 +961,7 @@ function loadSampleErrorCase(silent = false) {
   state.draft.aiResult = null;
   state.draft.lastUsage = null;
   state.draft.isDemo = false;
+  state.draft.dismissedIssueIds = [];
   state.undoSnapshot = null;
   dom.btnUndoApply.classList.add('hidden');
 
@@ -868,8 +997,7 @@ function applyRevisedReportToDraft() {
   dom.findingsInput.value = state.draft.findings;
   dom.impressionInput.value = state.draft.impression;
   updateEditorMetrics();
-  findingsHighlighter.render();
-  impressionHighlighter.render();
+  updateResolvedIssueCards();
   saveDraftNow();
 
   if (window.innerWidth <= 960) {
@@ -888,8 +1016,7 @@ function undoApplyRevised() {
   dom.findingsInput.value = state.draft.findings;
   dom.impressionInput.value = state.draft.impression;
   updateEditorMetrics();
-  findingsHighlighter.render();
-  impressionHighlighter.render();
+  updateResolvedIssueCards();
   saveDraftNow();
   showToast('Đã khôi phục bản nháp trước khi áp dụng.');
 }
@@ -900,7 +1027,12 @@ async function copyRevisedForRIS() {
   const formatted = `MÔ TẢ:\n${revised.findings || ''}\n\nKẾT LUẬN:\n${revised.impression || ''}`.trim();
   try {
     await copyTextToClipboard(formatted);
-    showToast('Đã copy bản đề xuất chuẩn định dạng RIS/HIS!');
+    const unfilledCount = countUnfilledHashesInDraft(revised.findings, revised.impression);
+    if (unfilledCount > 0) {
+      showToast(`Cảnh báo: Bản đề xuất còn ${unfilledCount} vị trí dấu "#" chưa điền số! (Đã copy)`, 'warning');
+    } else {
+      showToast('Đã copy bản đề xuất chuẩn định dạng RIS/HIS!');
+    }
   } catch {
     showToast('Không thể truy cập clipboard trình duyệt.', 'error');
   }
@@ -916,7 +1048,12 @@ async function copyCurrentDraft() {
   const formatted = `MÔ TẢ:\n${f}\n\nKẾT LUẬN:\n${i}`.trim();
   try {
     await copyTextToClipboard(formatted);
-    showToast('Đã copy bản nháp hiện tại!');
+    const unfilledCount = countUnfilledHashesInDraft(f, i);
+    if (unfilledCount > 0) {
+      showToast(`Cảnh báo: Bản nháp còn ${unfilledCount} vị trí dấu "#" chưa điền số! (Đã copy)`, 'warning');
+    } else {
+      showToast('Đã copy bản nháp hiện tại!');
+    }
   } catch {
     showToast('Không thể copy vào clipboard.', 'error');
   }
@@ -1125,6 +1262,7 @@ function bindEvents() {
     textarea.addEventListener('input', () => {
       state.draft[fieldKey] = textarea.value;
       updateEditorMetrics();
+      updateResolvedIssueCards();
       scheduleSaveDraft();
     });
 
@@ -1145,12 +1283,6 @@ function bindEvents() {
 
   // Editor toolbar buttons
   dom.btnLoadSample.addEventListener('click', () => loadSampleErrorCase(false));
-  dom.btnNextField.addEventListener('click', () => {
-    const found = jumpToNextPlaceholder([dom.findingsInput, dom.impressionInput]);
-    if (!found) {
-      showToast('Không còn ký tự # nào trong bản nháp.', 'warning');
-    }
-  });
   dom.btnClearEditor.addEventListener('click', () => {
     if (!isDraftNonEmpty(state.draft)) return;
     if (!window.confirm('Xóa trắng nội dung ca hiện tại?')) return;
@@ -1159,12 +1291,6 @@ function bindEvents() {
     dom.btnUndoApply.classList.add('hidden');
     saveDraftNow();
     syncDraftToInputs();
-  });
-
-  dom.toggleHighlights.addEventListener('change', () => {
-    state.settings.showHighlights = dom.toggleHighlights.checked;
-    saveSettings();
-    applyHighlightVisibility();
   });
 
   dom.btnCopyDraft.addEventListener('click', copyCurrentDraft);
@@ -1245,7 +1371,7 @@ function bindEvents() {
     showToast('Đã khôi phục bộ gõ tắt mặc định.');
   });
 
-  // Global Keyboard Shortcuts (Ctrl+Enter, F2, Esc)
+  // Global Keyboard Shortcuts (Ctrl+Enter, Esc)
   document.addEventListener('keydown', (e) => {
     const modalOpen =
       !dom.settingsModal.classList.contains('hidden') ||
@@ -1272,16 +1398,6 @@ function bindEvents() {
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
       e.preventDefault();
       runAIReview();
-      return;
-    }
-
-    // F2 -> Nhảy nhanh tới ký tự # tiếp theo
-    if (e.key === 'F2') {
-      e.preventDefault();
-      const found = jumpToNextPlaceholder([dom.findingsInput, dom.impressionInput]);
-      if (!found) {
-        showToast('Không còn ký tự # nào để điền.', 'warning');
-      }
     }
   });
 }
@@ -1295,7 +1411,6 @@ function init() {
   applyTheme();
   populateTemplateSelect();
   renderProviderControls();
-  initHighlighters();
   renderQueue();
   updateStatsBar(state.draft.lastUsage);
   syncDraftToInputs();

@@ -135,9 +135,6 @@
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
               Tải ca mẫu có lỗi
             </button>
-            <button id="btnNextField" class="btn btn-ghost btn-xs" type="button" title="Nhảy đến ký tự # tiếp theo (F2)">
-              <kbd>F2</kbd> Nhảy tới <code>#</code>
-            </button>
             <button id="btnHoldCase" class="btn btn-ghost btn-xs" type="button" title="Giữ tạm ca hiện tại vào hàng đợi và mở ca trống mới">
               Giữ ca / Ca mới
             </button>
@@ -146,36 +143,26 @@
             </button>
           </div>
           <div class="toolbar-group toolbar-right">
-            <label class="toggle-inline" title="Bật/tắt gạch chân mờ các vùng có lỗi trên bản nháp">
-              <input type="checkbox" id="toggleHighlights" checked />
-              <span>Bôi lỗi</span>
-            </label>
             <span id="saveStatus" class="save-status">Đã lưu nháp</span>
           </div>
         </div>
 
-        <!-- Dual Editor Areas with Synchronized Highlight Backdrop Overlay -->
+        <!-- Dual Editor Areas -->
         <div class="editors-stack">
           <!-- Findings Block -->
           <div class="editor-block editor-block-findings">
             <div class="editor-block-header">
               <div class="block-title-wrap">
                 <span class="block-badge findings">MÔ TẢ (FINDINGS)</span>
-                <span id="findingsPlaceholderHint" class="placeholder-hint hidden"></span>
               </div>
               <span class="shortcut-hint">Gõ tắt: <code>kt</code> <code>bt</code> <code>k</code> + <kbd>Space</kbd>/<kbd>Tab</kbd></span>
             </div>
-            <div class="editor-overlay-wrap" id="findingsWrap">
-              <div class="editor-backdrop" id="findingsBackdrop" aria-hidden="true">
-                <div class="editor-highlights" id="findingsHighlights"></div>
-              </div>
-              <textarea
-                id="findingsInput"
-                class="editor-textarea"
-                spellcheck="false"
-                placeholder="Nhập phần Mô tả hình ảnh (hoặc chọn mẫu báo cáo phía trên / bấm 'Tải ca mẫu có lỗi')..."
-              ></textarea>
-            </div>
+            <textarea
+              id="findingsInput"
+              class="editor-textarea"
+              spellcheck="false"
+              placeholder="Nhập phần Mô tả hình ảnh (hoặc chọn mẫu báo cáo phía trên / bấm 'Tải ca mẫu có lỗi')..."
+            ></textarea>
           </div>
 
           <!-- Impression Block -->
@@ -183,23 +170,17 @@
             <div class="editor-block-header">
               <div class="block-title-wrap">
                 <span class="block-badge impression">KẾT LUẬN (IMPRESSION)</span>
-                <span id="impressionPlaceholderHint" class="placeholder-hint hidden"></span>
               </div>
               <button id="btnCopyDraft" class="btn btn-ghost btn-xs" type="button" title="Copy bản nháp hiện tại">
                 Copy nháp
               </button>
             </div>
-            <div class="editor-overlay-wrap" id="impressionWrap">
-              <div class="editor-backdrop" id="impressionBackdrop" aria-hidden="true">
-                <div class="editor-highlights" id="impressionHighlights"></div>
-              </div>
-              <textarea
-                id="impressionInput"
-                class="editor-textarea"
-                spellcheck="false"
-                placeholder="Nhập phần Kết luận chẩn đoán..."
-              ></textarea>
-            </div>
+            <textarea
+              id="impressionInput"
+              class="editor-textarea"
+              spellcheck="false"
+              placeholder="Nhập phần Kết luận chẩn đoán..."
+            ></textarea>
           </div>
         </div>
 
@@ -250,7 +231,7 @@
             <div class="empty-tips">
               <div class="tip-item">
                 <span class="tip-num">1</span>
-                <span>Bấm <strong>Tải ca mẫu có lỗi</strong> để thử nghiệm ngay lớp dò lỗi đồng bộ.</span>
+                <span>Bấm <strong>Tải ca mẫu có lỗi</strong> để thử nghiệm ngay quá trình rà soát và bôi đen lỗi.</span>
               </div>
               <div class="tip-item">
                 <span class="tip-num">2</span>
@@ -258,12 +239,12 @@
               </div>
               <div class="tip-item">
                 <span class="tip-num">3</span>
-                <span>Rê chuột vào thẻ lỗi để bôi đỏ rực; bấm vào thẻ lỗi để cuộn mượt và bôi đen sẵn cụm từ cần sửa.</span>
+                <span>Bấm vào thẻ lỗi để nhảy tới đúng dòng và bôi đen sẵn cụm từ cần sửa; tích checkbox để đánh dấu lỗi đã xem.</span>
               </div>
             </div>
             <div class="empty-actions">
               <button id="btnEmptyOpenSettings" class="btn btn-secondary btn-sm" type="button">Cài đặt API Key</button>
-              <button id="btnRunDemoReview" class="btn btn-ghost btn-sm" type="button" title="Xem thử giao diện kết quả AI và lớp Highlight không cần API Key">
+              <button id="btnRunDemoReview" class="btn btn-ghost btn-sm" type="button" title="Xem thử giao diện kết quả AI không cần API Key">
                 Chạy thử mô phỏng (không cần Key)
               </button>
             </div>
@@ -461,10 +442,10 @@
         <div class="settings-panel" data-settings-panel="abbr">
           <div class="abbr-add-row">
             <input id="newAbbrKey" type="text" class="form-input abbr-key-input" placeholder="Phím tắt (vd: kt)" autocomplete="off" />
-            <input id="newAbbrValue" type="text" class="form-input" placeholder="Nội dung bung từ (dùng # làm vị trí F2, vd: kích thước #)" autocomplete="off" />
+            <input id="newAbbrValue" type="text" class="form-input" placeholder="Nội dung bung từ (vd: kích thước #)" autocomplete="off" />
             <button id="btnAddAbbr" class="btn btn-primary btn-sm" type="button">Thêm</button>
           </div>
-          <p class="form-help">Gõ phím tắt rồi nhấn <kbd>Space</kbd> hoặc <kbd>Tab</kbd> trong ô soạn thảo. Dùng ký tự <code>#</code> để nhảy nhanh bằng phím <kbd>F2</kbd>.</p>
+          <p class="form-help">Gõ phím tắt rồi nhấn <kbd>Space</kbd> hoặc <kbd>Tab</kbd> trong ô soạn thảo. Dùng <code>#</code> ở cuối cho các phím tắt đo kích thước (VD: <code>kích thước #</code>).</p>
 
           <div class="abbr-table-wrap">
             <table class="abbr-table">

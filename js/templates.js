@@ -27,7 +27,7 @@ export const REPORT_TEMPLATES = [
 - Hệ thống não thất: không giãn, không đè đẩy, cân đối hai bên.
 - Đường giữa không lệch. Các bể đáy thông thoáng.
 - Cửa sổ xương: không thấy đường vỡ xương vòm sọ và nền sọ.
-- Các xoang cạnh mũi và tế bào chũm hai bên: sáng đều (#).`,
+- Các xoang cạnh mũi và tế bào chũm hai bên: sáng đều.`,
     impression: `- Hiện tại chưa thấy hình ảnh tổn thương nhu mô não hay xuất huyết nội sọ trên phim CT sọ não không tiêm thuốc.`
   },
 
@@ -46,10 +46,10 @@ export const REPORT_TEMPLATES = [
     ],
     defaultContext: 'CT lồng ngực có/không tiêm thuốc cản quang',
     findings:
-`- Nhu mô phổi hai bên: không thấy tổn thương đông đặc, kính mờ hay nốt/khối khu trú (#).
+`- Nhu mô phổi hai bên: không thấy tổn thương đông đặc, kính mờ hay nốt/khối khu trú.
 - Cây khí - phế quản: thông thoáng, không hẹp tắc lòng phế quản lớn.
 - Màng phổi hai bên: không thấy tràn dịch, không thấy tràn khí màng phổi.
-- Trung thất: tim kích thước bình thường, không tràn dịch màng ngoài tim. Các mạch máu lớn kích thước bình thường (#). Không thấy hạch to bệnh lý trung thất và rốn phổi hai bên.
+- Trung thất: tim kích thước bình thường, không tràn dịch màng ngoài tim. Các mạch máu lớn kích thước bình thường. Không thấy hạch to bệnh lý trung thất và rốn phổi hai bên.
 - Thành ngực và khung xương lồng ngực: không thấy tổn thương tiêu xương hay đặc xương bất thường.
 - Vùng ranh giới bụng cao (gan, tuyến thượng thận): chưa thấy bất thường rõ.`,
     impression: `- Hiện tại chưa thấy tổn thương khu trú nhu mô phổi hay hạch to trung thất trên phim CT ngực.`
@@ -70,14 +70,14 @@ export const REPORT_TEMPLATES = [
     ],
     defaultContext: 'CT bụng - chậu có tiêm thuốc cản quang 3 thì',
     findings:
-`- Gan: kích thước bình thường, bờ đều (#), nhu mô đồng nhất, không thấy khối khu trú bất thường. Tĩnh mạch cửa thông thoáng.
-- Đường mật trong và ngoài gan: không giãn, không thấy sỏi cản quang. Túi mật: thành không dày, không thấy sỏi (#).
+`- Gan: kích thước bình thường, bờ đều, nhu mô đồng nhất, không thấy khối khu trú bất thường. Tĩnh mạch cửa thông thoáng.
+- Đường mật trong và ngoài gan: không giãn, không thấy sỏi cản quang. Túi mật: thành không dày, không thấy sỏi.
 - Tụy: kích thước và tỷ trọng nhu mô bình thường, ống tụy chính không giãn, không thâm nhiễm mỡ quanh tụy.
 - Lách: kích thước bình thường, nhu mô đồng nhất.
-- Thận hai bên: kích thước và vị trí bình thường, nhu mô ngấm thuốc đều, đài bể thận và niệu quản hai bên không giãn, không thấy sỏi cản quang (#).
+- Thận hai bên: kích thước và vị trí bình thường, nhu mô ngấm thuốc đều, đài bể thận và niệu quản hai bên không giãn, không thấy sỏi cản quang.
 - Tuyến thượng thận hai bên: không thấy khối khu trú.
 - Bàng quang: thành không dày, không thấy sỏi.
-- Ống tiêu hóa: không thấy dày thành khu trú hay dấu hiệu tắc ruột. Ruột thừa (#).
+- Ống tiêu hóa: không thấy dày thành khu trú hay dấu hiệu tắc ruột. Ruột thừa: không thấy hình ảnh viêm ruột thừa cấp.
 - Ổ bụng: không thấy dịch tự do, không thấy khí tự do, không thấy hạch to bệnh lý ổ bụng và sau phúc mạc.
 - Đáy phổi hai bên và khung xương trong trường chụp: chưa thấy bất thường.`,
     impression: `- Hiện tại chưa thấy tổn thương khu trú bất thường các tạng ổ bụng trên phim CT bụng - chậu.`
@@ -98,12 +98,12 @@ export const REPORT_TEMPLATES = [
     ],
     defaultContext: 'MRI sọ não không/có tiêm thuốc đối quang từ',
     findings:
-`- Nhu mô não trên và dưới lều: không thấy bất thường tín hiệu khu trú trên các chuỗi xung T1W, T2W và FLAIR (#).
+`- Nhu mô não trên và dưới lều: không thấy bất thường tín hiệu khu trú trên các chuỗi xung T1W, T2W và FLAIR.
 - Chuỗi xung DWI/ADC: không thấy ổ hạn chế khuếch tán cấp tính.
 - Chuỗi xung SWI/T2*: không thấy ổ xuất huyết hay vi xuất huyết nhu mô não.
 - Hệ thống não thất: không giãn, cân đối hai bên. Đường giữa không lệch.
 - Vùng hố yên - tuyến yên và góc cầu tiểu não hai bên: chưa thấy bất thường.
-- Các mạch máu lớn đa giác Willis (MRA TOF nếu chụp): (#).
+- Các mạch máu lớn đa giác Willis (MRA TOF nếu chụp): không thấy phình hay hẹp tắc.
 - Các xoang cạnh mũi và tế bào chũm hai bên: sáng đều.`,
     impression: `- Hiện tại chưa thấy tổn thương khu trú nhu mô não hay nhồi máu não cấp trên phim MRI sọ não.`
   },
@@ -123,15 +123,15 @@ export const REPORT_TEMPLATES = [
     ],
     defaultContext: 'MRI cột sống thắt lưng không tiêm thuốc',
     findings:
-`- Đường cong sinh lý cột sống thắt lưng: bình thường (#), không thấy trượt đốt sống.
+`- Đường cong sinh lý cột sống thắt lưng: bình thường, không thấy trượt đốt sống.
 - Thân các đốt sống thắt lưng: chiều cao bình thường, tín hiệu tủy xương đồng nhất trên T1W, T2W và STIR, không thấy xẹp đốt sống.
 - Đĩa đệm các tầng:
   + L1-L2, L2-L3, L3-L4: tín hiệu bình thường, không lồi thoát vị, không hẹp ống sống và lỗ liên hợp hai bên.
-  + L4-L5: (#).
-  + L5-S1: (#).
+  + L4-L5: không thấy lồi thoát vị đĩa đệm, không hẹp ống sống và lỗ liên hợp hai bên.
+  + L5-S1: không thấy lồi thoát vị đĩa đệm, không hẹp ống sống và lỗ liên hợp hai bên.
 - Chóp tủy nằm ngang mức L1, tín hiệu đồng nhất. Các rễ thần kinh chùm đuôi ngựa phân bố đều, không bị chèn ép.
 - Phần mềm cạnh sống và vùng khớp cùng - chậu trong trường chụp: chưa thấy bất thường.`,
-    impression: `- Hiện tại chưa thấy thoát vị đĩa đệm hay chèn ép rễ thần kinh rõ trên phim MRI cột sống thắt lưng (#).`
+    impression: `- Hiện tại chưa thấy thoát vị đĩa đệm hay chèn ép rễ thần kinh rõ trên phim MRI cột sống thắt lưng.`
   },
 
   {
@@ -149,14 +149,14 @@ export const REPORT_TEMPLATES = [
     ],
     defaultContext: 'MRI khớp gối (Phải/Trái) không tiêm thuốc',
     findings:
-`- Sụn chêm trong: hình thái và tín hiệu bình thường, không thấy đường rách (#).
-- Sụn chêm ngoài: hình thái và tín hiệu bình thường, không thấy đường rách (#).
+`- Sụn chêm trong: hình thái và tín hiệu bình thường, không thấy đường rách.
+- Sụn chêm ngoài: hình thái và tín hiệu bình thường, không thấy đường rách.
 - Dây chằng chéo trước (ACL) và dây chằng chéo sau (PCL): liên tục, hướng đi và tín hiệu bình thường.
 - Dây chằng bên trong (MCL) và dây chằng bên ngoài (LCL): liên tục, không thấy phù nề hay rách.
 - Sụn khớp và xương dưới sụn: bề mặt sụn đều, không thấy ổ phù tủy xương hay đường gãy xương kín đáo.
 - Cơ chế duỗi gối (gân cơ tứ đầu đùi, xương bánh chè, gân bánh chè): bình thường.
-- Dịch khớp: lượng sinh lý (#). Không thấy kén Baker vùng hố khoeo.`,
-    impression: `- Hiện tại chưa thấy rách sụn chêm hay đứt dây chằng khớp gối (#) trên phim MRI.`
+- Dịch khớp: lượng sinh lý. Không thấy kén Baker vùng hố khoeo.`,
+    impression: `- Hiện tại chưa thấy rách sụn chêm hay đứt dây chằng khớp gối trên phim MRI.`
   }
 ];
 
@@ -184,11 +184,11 @@ export const SAMPLE_ERROR_CASE = {
 
 /**
  * Kết quả mô phỏng khớp 100% với SAMPLE_ERROR_CASE để người dùng trải nghiệm ngay
- * toàn bộ 4 thẻ kết quả và lớp Highlight Backdrop Overlay ngay cả trước khi nhập API Key.
+ * toàn bộ 4 thẻ kết quả và tính năng bấm bôi đen cụm từ lỗi ngay cả trước khi nhập API Key.
  */
 export const DEMO_REVIEW_RESULT = {
   summary:
-    'Phát hiện 4 lỗi logic nghiêm trọng (nhầm bên Phải/Trái ở cả gan và thận, lệch số đo khối gan, sót sỏi túi mật), 2 lỗi dùng sai thuật ngữ siêu âm trên phim CT và các chi tiết cần bổ sung để phân độ LI-RADS/Bosniak.',
+    'Phát hiện 3 lỗi logic nghiêm trọng (nhầm bên Phải/Trái ở cả gan và thận, lệch số đo khối gan, sót sỏi túi mật), 2 lỗi dùng sai thuật ngữ siêu âm trên phim CT, thiếu dấu "#" trước các số đo kích thước và các chi tiết cần bổ sung để phân độ LI-RADS/Bosniak.',
   logic_errors: [
     {
       severity: 'high',
@@ -196,7 +196,7 @@ export const DEMO_REVIEW_RESULT = {
       exact_quote: 'Khối u gan trái kích thước 24 x 18 mm',
       issue:
         'Nhầm bên giải phẫu và lệch số đo: phần Mô tả ghi tổn thương ở "hạ phân thùy VI gan phải" kích thước "34 x 28 mm", nhưng Kết luận lại ghi "gan trái" và kích thước "24 x 18 mm".',
-      suggestion: 'Sửa thành: "Khối u hạ phân thùy VI gan phải, kích thước 34 x 28 mm".'
+      suggestion: 'Sửa thành: "Khối u hạ phân thùy VI gan phải, kích thước #34 x 28 mm".'
     },
     {
       severity: 'high',
@@ -204,15 +204,15 @@ export const DEMO_REVIEW_RESULT = {
       exact_quote: 'Nang đơn thuần thận phải kích thước 18 mm',
       issue:
         'Nhầm bên Phải/Trái: phần Mô tả ghi nang nằm ở "Thận trái", nhưng Kết luận ghi "thận phải".',
-      suggestion: 'Sửa thành: "Nang đơn thuần cực dưới thận trái kích thước 18 mm (Bosniak I)".'
+      suggestion: 'Sửa thành: "Nang đơn thuần cực dưới thận trái kích thước #18 mm (Bosniak I)".'
     },
     {
       severity: 'medium',
       section: 'findings',
       exact_quote: 'trong lòng có sỏi tăng âm kích thước 11 mm',
       issue:
-        'Sót tổn thương giữa Mô tả và Kết luận: đã mô tả sỏi túi mật kích thước 11 mm nhưng chưa đưa vào phần Kết luận.',
-      suggestion: 'Bổ sung "Sỏi túi mật kích thước 11 mm" vào phần Kết luận.'
+        'Sót tổn thương giữa Mô tả và Kết luận: đã mô tả sỏi túi mật kích thước #11 mm nhưng chưa đưa vào phần Kết luận.',
+      suggestion: 'Bổ sung "Sỏi túi mật kích thước #11 mm" vào phần Kết luận.'
     }
   ],
   terminology_and_grading: [
@@ -231,6 +231,14 @@ export const DEMO_REVIEW_RESULT = {
       issue:
         'Sai thuật ngữ phương tiện: "tăng âm" là thuật ngữ siêu âm, trên CT cần dùng "tăng tỷ trọng" hoặc "sỏi cản quang".',
       suggestion: 'Đổi thành "sỏi tăng tỷ trọng" hoặc "sỏi cản quang".'
+    },
+    {
+      severity: 'medium',
+      section: 'findings',
+      exact_quote: 'kích thước 34 x 28 mm',
+      issue:
+        'Thiếu dấu "#" phía trước số đo kích thước (tương tự các số đo 11 mm, 18 mm trong báo cáo).',
+      suggestion: 'Thêm dấu "#" phía trước mọi số đo kích thước (VD: "kích thước #34 x 28 mm", "#11 mm", "#18 mm").'
     },
     {
       severity: 'info',
@@ -263,15 +271,15 @@ export const DEMO_REVIEW_RESULT = {
   ],
   revised_report: {
     findings:
-`- Gan: kích thước hơi lớn, bờ không đều gợi ý bệnh lý gan mạn tính. Tại hạ phân thùy VI gan phải có khối giảm tỷ trọng, bờ khá rõ, kích thước 34 x 28 mm, ngấm thuốc mạnh ở thì động mạch; [cần bổ sung tính chất thải thuốc (washout) ở thì tĩnh mạch cửa/muộn và vỏ bao ngấm thuốc]. Tĩnh mạch cửa: [cần bổ sung thông thoáng hay có huyết khối].
-- Đường mật trong gan không giãn; [cần bổ sung đường kính ống mật chủ]. Túi mật thành không dày, trong lòng có sỏi tăng tỷ trọng kích thước 11 mm.
+`- Gan: kích thước hơi lớn, bờ không đều gợi ý bệnh lý gan mạn tính. Tại hạ phân thùy VI gan phải có khối giảm tỷ trọng, bờ khá rõ, kích thước #34 x 28 mm, ngấm thuốc mạnh ở thì động mạch; [cần bổ sung tính chất thải thuốc (washout) ở thì tĩnh mạch cửa/muộn và vỏ bao ngấm thuốc]. Tĩnh mạch cửa: [cần bổ sung thông thoáng hay có huyết khối].
+- Đường mật trong gan không giãn; [cần bổ sung đường kính ống mật chủ]. Túi mật thành không dày, trong lòng có sỏi tăng tỷ trọng kích thước #11 mm.
 - Tụy, lách: kích thước bình thường, nhu mô đồng nhất.
-- Thận trái: cực dưới có nang đơn thuần giảm tỷ trọng dịch đồng nhất, bờ đều, kích thước 18 mm, không vách, không ngấm thuốc (Bosniak I). Thận phải không thấy sỏi, không giãn đài bể thận.
+- Thận trái: cực dưới có nang đơn thuần giảm tỷ trọng dịch đồng nhất, bờ đều, kích thước #18 mm, không vách, không ngấm thuốc (Bosniak I). Thận phải không thấy sỏi, không giãn đài bể thận.
 - Ổ bụng: không thấy dịch tự do ổ bụng; [cần bổ sung tình trạng hạch rốn gan/sau phúc mạc, tuyến thượng thận, ống tiêu hóa và đáy phổi/khung xương trong trường chụp].`,
     impression:
-`1. Khối u hạ phân thùy VI gan phải, kích thước 34 x 28 mm, ngấm thuốc mạnh thì động mạch trên nền bệnh nhân viêm gan B mạn — theo dõi HCC [cần bổ sung phân độ LI-RADS sau khi đánh giá washout và tĩnh mạch cửa].
-2. Sỏi túi mật kích thước 11 mm, chưa thấy dấu hiệu viêm túi mật cấp.
-3. Nang đơn thuần cực dưới thận trái kích thước 18 mm (Bosniak I).`
+`1. Khối u hạ phân thùy VI gan phải, kích thước #34 x 28 mm, ngấm thuốc mạnh thì động mạch trên nền bệnh nhân viêm gan B mạn — theo dõi HCC [cần bổ sung phân độ LI-RADS sau khi đánh giá washout và tĩnh mạch cửa].
+2. Sỏi túi mật kích thước #11 mm, chưa thấy dấu hiệu viêm túi mật cấp.
+3. Nang đơn thuần cực dưới thận trái kích thước #18 mm (Bosniak I).`
   }
 };
 
