@@ -1,6 +1,6 @@
 /* ==========================================================================
    RadReview — Radiology Reading-Room UI Stylesheet
-   Default: Low-glare Dark Mode | Toggleable Light Mode
+   Default: Light Mode | Toggleable Low-glare Dark Mode
    ========================================================================== */
 
 :root {
@@ -14,6 +14,54 @@
   --editor-padding-y: 12px;
   --editor-padding-x: 14px;
 
+  /* Light Mode (Default) */
+  --bg-app: #f1f5f9;
+  --bg-surface: #ffffff;
+  --bg-elevated: #f8fafc;
+  --bg-input: #ffffff;
+  --bg-hover: #eef2f7;
+
+  --border-subtle: #dbe3ee;
+  --border-strong: #c2cfdf;
+  --border-focus: #0284c7;
+
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+
+  --accent-primary: #0284c7;
+  --accent-primary-hover: #0369a1;
+  --accent-soft: rgba(2, 132, 199, 0.1);
+  --accent-text: #0369a1;
+
+  --sev-high: #dc2626;
+  --sev-high-bg: rgba(220, 38, 38, 0.09);
+  --sev-high-border: rgba(220, 38, 38, 0.35);
+  --sev-high-solid: rgba(239, 68, 68, 0.34);
+
+  --sev-medium: #b45309;
+  --sev-medium-bg: rgba(217, 119, 6, 0.11);
+  --sev-medium-border: rgba(217, 119, 6, 0.38);
+  --sev-medium-solid: rgba(245, 158, 11, 0.32);
+
+  --sev-info: #0284c7;
+  --sev-info-bg: rgba(2, 132, 199, 0.1);
+  --sev-info-border: rgba(2, 132, 199, 0.35);
+  --sev-info-solid: rgba(14, 165, 233, 0.28);
+
+  --success: #059669;
+  --success-bg: rgba(5, 150, 105, 0.11);
+  --success-border: rgba(5, 150, 105, 0.32);
+
+  --shadow-sm: 0 1px 4px rgba(15, 23, 42, 0.06);
+  --shadow-lg: 0 20px 50px rgba(15, 23, 42, 0.16);
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+}
+
+[data-theme="dark"] {
   /* Dark Mode (Reading Room Optimized) */
   --bg-app: #090d14;
   --bg-surface: #0f1623;
@@ -51,55 +99,10 @@
 
   --success: #34d399;
   --success-bg: rgba(16, 185, 129, 0.14);
+  --success-border: rgba(52, 211, 153, 0.36);
 
   --shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.3);
   --shadow-lg: 0 20px 50px rgba(0, 0, 0, 0.55);
-
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
-}
-
-[data-theme="light"] {
-  --bg-app: #f1f5f9;
-  --bg-surface: #ffffff;
-  --bg-elevated: #f8fafc;
-  --bg-input: #ffffff;
-  --bg-hover: #eef2f7;
-
-  --border-subtle: #dbe3ee;
-  --border-strong: #c2cfdf;
-  --border-focus: #0284c7;
-
-  --text-primary: #0f172a;
-  --text-secondary: #475569;
-  --text-muted: #64748b;
-
-  --accent-primary: #0284c7;
-  --accent-primary-hover: #0369a1;
-  --accent-soft: rgba(2, 132, 199, 0.1);
-  --accent-text: #0369a1;
-
-  --sev-high: #dc2626;
-  --sev-high-bg: rgba(220, 38, 38, 0.09);
-  --sev-high-border: rgba(220, 38, 38, 0.35);
-  --sev-high-solid: rgba(239, 68, 68, 0.34);
-
-  --sev-medium: #b45309;
-  --sev-medium-bg: rgba(217, 119, 6, 0.11);
-  --sev-medium-border: rgba(217, 119, 6, 0.38);
-  --sev-medium-solid: rgba(245, 158, 11, 0.32);
-
-  --sev-info: #0284c7;
-  --sev-info-bg: rgba(2, 132, 199, 0.1);
-  --sev-info-border: rgba(2, 132, 199, 0.35);
-  --sev-info-solid: rgba(14, 165, 233, 0.28);
-
-  --success: #059669;
-  --success-bg: rgba(5, 150, 105, 0.11);
-
-  --shadow-sm: 0 1px 4px rgba(15, 23, 42, 0.06);
-  --shadow-lg: 0 20px 50px rgba(15, 23, 42, 0.16);
 }
 
 /* Reset & Base */
@@ -312,9 +315,13 @@ kbd.kbd-light {
 }
 
 .mode-btn.active {
-  background: var(--bg-elevated);
+  background: var(--bg-surface);
   color: var(--text-primary);
   box-shadow: var(--shadow-sm);
+}
+
+[data-theme="dark"] .mode-btn.active {
+  background: var(--bg-elevated);
 }
 
 .mode-dot {
@@ -341,7 +348,7 @@ kbd.kbd-light {
 
 /* Theme Icon Visibility */
 [data-theme="dark"] .icon-moon { display: none; }
-[data-theme="light"] .icon-sun { display: none; }
+:root:not([data-theme="dark"]) .icon-sun { display: none; }
 
 /* Buttons */
 .btn {
@@ -779,12 +786,12 @@ kbd.kbd-light {
 }
 
 .editor-textarea::selection {
-  background: rgba(14, 165, 233, 0.38);
+  background: rgba(2, 132, 199, 0.25);
   color: var(--text-primary);
 }
 
-[data-theme="light"] .editor-textarea::selection {
-  background: rgba(2, 132, 199, 0.25);
+[data-theme="dark"] .editor-textarea::selection {
+  background: rgba(14, 165, 233, 0.38);
 }
 
 .editor-textarea::placeholder {
@@ -1171,6 +1178,15 @@ kbd.kbd-light {
   border-color: var(--border-strong);
 }
 
+.issue-item.applied {
+  border-left-color: var(--success);
+  opacity: 0.72;
+}
+
+.issue-item.applied:hover {
+  opacity: 0.92;
+}
+
 .issue-item.dismissed {
   opacity: 0.4;
   filter: grayscale(0.5);
@@ -1247,9 +1263,60 @@ kbd.kbd-light {
   color: var(--success);
 }
 
-.issue-locate-hint {
-  font-size: 11px;
-  color: var(--text-muted);
+.btn-apply-issue {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--accent-primary);
+  background: var(--accent-primary);
+  color: #ffffff;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.15s, border-color 0.15s, color 0.15s, transform 0.08s;
+}
+
+.btn-apply-issue:hover:not(:disabled) {
+  background: var(--accent-primary-hover);
+  border-color: var(--accent-primary-hover);
+}
+
+.btn-apply-issue:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.btn-apply-issue.applied,
+.btn-apply-issue:disabled {
+  background: var(--success-bg);
+  border-color: var(--success-border);
+  color: var(--success);
+  cursor: default;
+  opacity: 1;
+}
+
+.issue-replacement {
+  margin-top: 6px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--success-bg);
+  border: 1px solid var(--success-border);
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-primary);
+  word-break: break-word;
+}
+
+.issue-replacement-label {
+  display: inline-block;
+  margin-right: 5px;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--success);
 }
 
 .issue-quote {
@@ -1333,13 +1400,17 @@ kbd.kbd-light {
 .modal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(5, 8, 15, 0.72);
+  background: rgba(15, 23, 42, 0.48);
   backdrop-filter: blur(3px);
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 16px;
   z-index: 100;
+}
+
+[data-theme="dark"] .modal-overlay {
+  background: rgba(5, 8, 15, 0.72);
 }
 
 .modal-dialog {

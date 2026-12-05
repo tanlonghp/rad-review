@@ -184,7 +184,7 @@ export const SAMPLE_ERROR_CASE = {
 
 /**
  * Kết quả mô phỏng khớp 100% với SAMPLE_ERROR_CASE để người dùng trải nghiệm ngay
- * toàn bộ 4 thẻ kết quả và tính năng bấm bôi đen cụm từ lỗi ngay cả trước khi nhập API Key.
+ * toàn bộ 4 thẻ kết quả và tính năng bấm Apply sửa trực tiếp từng lỗi ngay cả trước khi nhập API Key.
  */
 export const DEMO_REVIEW_RESULT = {
   summary:
@@ -196,7 +196,10 @@ export const DEMO_REVIEW_RESULT = {
       exact_quote: 'Khối u gan trái kích thước 24 x 18 mm',
       issue:
         'Nhầm bên giải phẫu và lệch số đo: phần Mô tả ghi tổn thương ở "hạ phân thùy VI gan phải" kích thước "34 x 28 mm", nhưng Kết luận lại ghi "gan trái" và kích thước "24 x 18 mm".',
-      suggestion: 'Sửa thành: "Khối u hạ phân thùy VI gan phải, kích thước #34 x 28 mm".'
+      suggestion: 'Sửa lại đúng vị trí hạ phân thùy VI gan phải và kích thước #34 x 28 mm.',
+      edit_action: 'replace',
+      target_section: 'impression',
+      replacement_text: 'Khối u hạ phân thùy VI gan phải, kích thước #34 x 28 mm'
     },
     {
       severity: 'high',
@@ -204,7 +207,10 @@ export const DEMO_REVIEW_RESULT = {
       exact_quote: 'Nang đơn thuần thận phải kích thước 18 mm',
       issue:
         'Nhầm bên Phải/Trái: phần Mô tả ghi nang nằm ở "Thận trái", nhưng Kết luận ghi "thận phải".',
-      suggestion: 'Sửa thành: "Nang đơn thuần cực dưới thận trái kích thước #18 mm (Bosniak I)".'
+      suggestion: 'Đổi sang cực dưới thận trái, bổ sung dấu "#" và phân độ Bosniak I.',
+      edit_action: 'replace',
+      target_section: 'impression',
+      replacement_text: 'Nang đơn thuần cực dưới thận trái kích thước #18 mm (Bosniak I)'
     },
     {
       severity: 'medium',
@@ -212,7 +218,10 @@ export const DEMO_REVIEW_RESULT = {
       exact_quote: 'trong lòng có sỏi tăng âm kích thước 11 mm',
       issue:
         'Sót tổn thương giữa Mô tả và Kết luận: đã mô tả sỏi túi mật kích thước #11 mm nhưng chưa đưa vào phần Kết luận.',
-      suggestion: 'Bổ sung "Sỏi túi mật kích thước #11 mm" vào phần Kết luận.'
+      suggestion: 'Bổ sung sỏi túi mật kích thước #11 mm vào phần Kết luận.',
+      edit_action: 'append',
+      target_section: 'impression',
+      replacement_text: '- Sỏi túi mật kích thước #11 mm.'
     }
   ],
   terminology_and_grading: [
@@ -222,7 +231,10 @@ export const DEMO_REVIEW_RESULT = {
       exact_quote: 'khối giảm âm',
       issue:
         'Sai thuật ngữ phương tiện: "giảm âm" là thuật ngữ của siêu âm, không dùng trên phim cắt lớp vi tính (CT).',
-      suggestion: 'Đổi thành "khối giảm tỷ trọng" (kèm trị số HU nếu đo được).'
+      suggestion: 'Đổi thành "khối giảm tỷ trọng" (kèm trị số HU nếu đo được).',
+      edit_action: 'replace',
+      target_section: 'findings',
+      replacement_text: 'khối giảm tỷ trọng'
     },
     {
       severity: 'high',
@@ -230,7 +242,10 @@ export const DEMO_REVIEW_RESULT = {
       exact_quote: 'sỏi tăng âm',
       issue:
         'Sai thuật ngữ phương tiện: "tăng âm" là thuật ngữ siêu âm, trên CT cần dùng "tăng tỷ trọng" hoặc "sỏi cản quang".',
-      suggestion: 'Đổi thành "sỏi tăng tỷ trọng" hoặc "sỏi cản quang".'
+      suggestion: 'Đổi thành "sỏi tăng tỷ trọng" hoặc "sỏi cản quang".',
+      edit_action: 'replace',
+      target_section: 'findings',
+      replacement_text: 'sỏi tăng tỷ trọng'
     },
     {
       severity: 'medium',
@@ -238,15 +253,21 @@ export const DEMO_REVIEW_RESULT = {
       exact_quote: 'kích thước 34 x 28 mm',
       issue:
         'Thiếu dấu "#" phía trước số đo kích thước (tương tự các số đo 11 mm, 18 mm trong báo cáo).',
-      suggestion: 'Thêm dấu "#" phía trước mọi số đo kích thước (VD: "kích thước #34 x 28 mm", "#11 mm", "#18 mm").'
+      suggestion: 'Thêm dấu "#" phía trước số đo kích thước (#34 x 28 mm).',
+      edit_action: 'replace',
+      target_section: 'findings',
+      replacement_text: 'kích thước #34 x 28 mm'
     },
     {
       severity: 'info',
       section: 'findings',
       exact_quote: 'nang đơn thuần giảm tỷ trọng dịch đồng nhất, bờ đều, kích thước 18 mm, không có vách, không ngấm thuốc',
       issue:
-        'Tổn thương nang thận đã có đủ đặc điểm lành tính, nên bổ sung phân độ Bosniak 2019 để chuẩn hóa báo cáo.',
-      suggestion: 'Gợi ý phân độ: Nang thận trái Bosniak I.'
+        'Tổn thương nang thận đã có đủ đặc điểm lành tính, nên bổ sung phân độ Bosniak 2019 và chuẩn hóa dấu "#" trước số đo.',
+      suggestion: 'Bổ sung phân độ Bosniak I và dấu "#" trước số đo 18 mm.',
+      edit_action: 'replace',
+      target_section: 'findings',
+      replacement_text: 'nang đơn thuần giảm tỷ trọng dịch đồng nhất, bờ đều, kích thước #18 mm, không có vách, không ngấm thuốc (Bosniak I)'
     }
   ],
   missing_details: [
@@ -257,7 +278,11 @@ export const DEMO_REVIEW_RESULT = {
       issue:
         'Bệnh nhân có tiền sử viêm gan B mạn chụp CT 3 thì nhưng chưa mô tả động học thì tĩnh mạch cửa và thì muộn (có thải thuốc/washout, có vỏ bao/capsule hay không) để phân độ LI-RADS, đồng thời chưa ghi tình trạng huyết khối tĩnh mạch cửa.',
       suggestion:
-        'Kiểm tra và bổ sung tính chất thải thuốc (washout) thì tĩnh mạch cửa/muộn, vỏ bao ngấm thuốc, tình trạng tĩnh mạch cửa và phân độ LI-RADS (nếu đủ tiêu chuẩn).'
+        'Bổ sung placeholder kiểm tra tính chất thải thuốc (washout) thì tĩnh mạch cửa/muộn, vỏ bao ngấm thuốc và tình trạng tĩnh mạch cửa.',
+      edit_action: 'replace',
+      target_section: 'findings',
+      replacement_text:
+        'ngấm thuốc mạnh ở thì động mạch; [cần bổ sung tính chất thải thuốc (washout) ở thì tĩnh mạch cửa/muộn, vỏ bao ngấm thuốc và tình trạng tĩnh mạch cửa]'
     },
     {
       severity: 'medium',
@@ -266,7 +291,11 @@ export const DEMO_REVIEW_RESULT = {
       issue:
         'Chưa đề cập tình trạng hạch ổ bụng/sau phúc mạc, đường mật ngoài gan (ống mật chủ), tuyến thượng thận, bàng quang và các điểm mù (đáy phổi hai bên, khung xương).',
       suggestion:
-        'Bổ sung ngắn gọn tình trạng hạch vùng rốn gan/sau phúc mạc và các cơ quan/điểm mù còn lại trong trường chụp.'
+        'Bổ sung ngắn gọn tình trạng hạch vùng rốn gan/sau phúc mạc và các cơ quan/điểm mù còn lại trong trường chụp.',
+      edit_action: 'replace',
+      target_section: 'findings',
+      replacement_text:
+        'không thấy dịch tự do ổ bụng; [cần bổ sung tình trạng hạch rốn gan/sau phúc mạc, tuyến thượng thận, ống tiêu hóa và đáy phổi/khung xương trong trường chụp]'
     }
   ],
   revised_report: {

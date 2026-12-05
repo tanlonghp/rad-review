@@ -23,6 +23,10 @@ import {
 } from './abbreviations.js';
 
 import {
+  GEMINI_MODELS,
+  DEFAULT_GEMINI_MODEL,
+  MODEL_CATALOG,
+  resolveGeminiModel,
   reviewRadiologyReport,
   formatVnd
 } from './api.js';
@@ -37,10 +41,13 @@ const KEYS = {
   STATS: 'radreview_session_stats_v1'
 };
 
+const SETTINGS_SCHEMA_VERSION = 2;
+
 const DEFAULT_SETTINGS = {
-  theme: 'dark',
+  settingsVersion: SETTINGS_SCHEMA_VERSION,
+  theme: 'light',
   provider: 'gemini', // 'gemini' | 'deepseek'
-  geminiMode: 'fast', // 'fast' (2.5 Flash) | 'pro' (2.5 Pro)
+  geminiModel: DEFAULT_GEMINI_MODEL, // 'gemini-4-hydrogen' | 'gemini-3.8-flash'
   geminiApiKey: '',
   deepseekApiKey: '',
   usdToVnd: 25500,
@@ -62,7 +69,7 @@ const state = {
     terminology: [],
     missing: []
   },
-  undoSnapshot: null,
+  undoStack: [],
   isReviewing: false,
   abortController: null,
   saveTimer: null,
@@ -80,7 +87,8 @@ function createEmptyDraft(templateId = 'ct_abdomen') {
     aiResult: null,
     lastUsage: null,
     isDemo: false,
-    dismissedIssueIds: []
+    dismissedIssueIds: [],
+    appliedIssueIds: []
   };
 }
 
@@ -92,7 +100,7 @@ const dom = {};
 function cacheDom() {
   const ids = [
     'templateSelect', 'btnApplyTemplate', 'btnViewChecklist', 'checklistBadgeText',
-    'geminiModeGroup', 'btnModeFast', 'btnModePro', 'deepseekActiveBadge',
+    'geminiModeGroup', 'btnModeHydrogen', 'btnModeFlash', 'deepseekActiveBadge',
     'btnToggleQueue', 'queueCountBadge', 'btnThemeToggle', 'btnOpenSettings',
     'queueBar', 'btnHoldAndNew', 'btnCloseQueue', 'queueList',
     'mobileIssueBadge',
@@ -110,7 +118,7 @@ function cacheDom() {
     'countMissing', 'listMissing',
     'btnCopyRIS', 'btnApplyRevised', 'revisedFindings', 'revisedImpression',
     'settingsModal', 'btnCloseSettings', 'btnSaveSettings',
-    'geminiApiKey', 'deepseekApiKey', 'usdToVndRate', 'settingsSessionSummary', 'btnResetStats',
+    'geminiModelSelect', 'geminiApiKey', 'deepseekApiKey', 'usdToVndRate', 'settingsSessionSummary', 'btnResetStats',
     'customRulesInput',
     'newAbbrKey', 'newAbbrValue', 'btnAddAbbr', 'abbrTableBody', 'btnResetAbbr',
     'checklistModal', 'checklistModalTitle', 'checklistModalBody', 'btnCloseChecklist', 'btnCloseChecklistFooter',
@@ -203,21 +211,30 @@ function measureTextOffsetTop(textarea, charIndex) {
   return top;
 }
 
+function selectRangeInTextarea(textarea, start, end) {
+  if (!textarea) return;
+  const offsetTop = measureTextOffsetTop(textarea, start);
+  const targetScrollTop = Math.max(0, offsetTop - textarea.clientHeight / 2 + 16);
+
+  textarea.focus({ preventScroll: true });
+  textarea.setSelectionRange(start, end);
+  textarea.scrollTo({ top: targetScrollTop, behavior: 'smooth' });
+}
+
 function selectIssueInEditor(issue) {
   if (!issue) return false;
-  const textarea = getTextareaForSection(issue.section);
-  const range = findQuoteRange(textarea.value || '', issue.exact_quote);
+  const applied = isIssueApplied(issue.id);
+  const edit = applied ? getApplicableEdit(issue) : null;
+  const targetSection = applied && edit ? edit.targetSection : issue.section;
+  const searchQuote = applied && edit ? edit.text : issue.exact_quote;
+  const textarea = getTextareaForSection(targetSection);
+  const range = findQuoteRange(textarea.value || '', searchQuote);
   if (!range) {
     textarea.focus();
     return false;
   }
 
-  const offsetTop = measureTextOffsetTop(textarea, range.start);
-  const targetScrollTop = Math.max(0, offsetTop - textarea.clientHeight / 2 + 16);
-
-  textarea.focus({ preventScroll: true });
-  textarea.setSelectionRange(range.start, range.end);
-  textarea.scrollTo({ top: targetScrollTop, behavior: 'smooth' });
+  selectRangeInTextarea(textarea, range.start, range.end);
   return true;
 }
 
@@ -235,7 +252,21 @@ function loadPersistedState() {
   try {
     const rawSettings = localStorage.getItem(KEYS.SETTINGS);
     if (rawSettings) {
-      state.settings = { ...DEFAULT_SETTINGS, ...JSON.parse(rawSettings) };
+      const parsed = JSON.parse(rawSettings);
+      if (parsed && typeof parsed === 'object') {
+        const isLegacy = Number(parsed.settingsVersion || 1) < SETTINGS_SCHEMA_VERSION;
+        state.settings = {
+          ...DEFAULT_SETTINGS,
+          ...parsed,
+          settingsVersion: SETTINGS_SCHEMA_VERSION,
+          theme: isLegacy ? 'light' : (parsed.theme === 'dark' ? 'dark' : 'light'),
+          geminiModel: isLegacy ? DEFAULT_GEMINI_MODEL : resolveGeminiModel(parsed.geminiModel)
+        };
+        delete state.settings.geminiMode;
+        if (isLegacy) {
+          saveSettings();
+        }
+      }
     }
   } catch (err) {
     console.warn('[RadReview] Lỗi đọc cài đặt:', err);
@@ -261,7 +292,8 @@ function loadPersistedState() {
         state.draft = {
           ...createEmptyDraft(),
           ...parsed,
-          dismissedIssueIds: Array.isArray(parsed.dismissedIssueIds) ? parsed.dismissedIssueIds : []
+          dismissedIssueIds: Array.isArray(parsed.dismissedIssueIds) ? parsed.dismissedIssueIds : [],
+          appliedIssueIds: Array.isArray(parsed.appliedIssueIds) ? parsed.appliedIssueIds : []
         };
       }
     }
@@ -389,7 +421,7 @@ function isDraftNonEmpty(draft) {
 // THEME & HEADER CONTROLS
 // ============================================================================
 function applyTheme() {
-  document.documentElement.setAttribute('data-theme', state.settings.theme === 'light' ? 'light' : 'dark');
+  document.documentElement.setAttribute('data-theme', state.settings.theme === 'dark' ? 'dark' : 'light');
 }
 
 function renderProviderControls() {
@@ -397,8 +429,12 @@ function renderProviderControls() {
   dom.geminiModeGroup.classList.toggle('hidden', !isGemini);
   dom.deepseekActiveBadge.classList.toggle('hidden', isGemini);
 
-  dom.btnModeFast.classList.toggle('active', state.settings.geminiMode !== 'pro');
-  dom.btnModePro.classList.toggle('active', state.settings.geminiMode === 'pro');
+  const activeModel = resolveGeminiModel(state.settings.geminiModel);
+  dom.btnModeHydrogen.classList.toggle('active', activeModel === GEMINI_MODELS.HYDROGEN);
+  dom.btnModeFlash.classList.toggle('active', activeModel === GEMINI_MODELS.FLASH);
+  if (dom.geminiModelSelect) {
+    dom.geminiModelSelect.value = activeModel;
+  }
 }
 
 function populateTemplateSelect() {
@@ -497,8 +533,7 @@ function holdCurrentCaseAndStartNew() {
   }
 
   state.draft = createEmptyDraft(state.draft.templateId);
-  state.undoSnapshot = null;
-  dom.btnUndoApply.classList.add('hidden');
+  clearUndoStack();
   saveDraftNow();
   syncDraftToInputs();
   dom.clinicalContext.focus();
@@ -520,10 +555,10 @@ function switchToQueuedCase(caseId) {
   state.draft = {
     ...createEmptyDraft(),
     ...targetCase,
-    dismissedIssueIds: Array.isArray(targetCase.dismissedIssueIds) ? targetCase.dismissedIssueIds : []
+    dismissedIssueIds: Array.isArray(targetCase.dismissedIssueIds) ? targetCase.dismissedIssueIds : [],
+    appliedIssueIds: Array.isArray(targetCase.appliedIssueIds) ? targetCase.appliedIssueIds : []
   };
-  state.undoSnapshot = null;
-  dom.btnUndoApply.classList.add('hidden');
+  clearUndoStack();
 
   saveQueue();
   saveDraftNow();
@@ -592,15 +627,16 @@ async function runAIReview() {
   setReviewViewState('loading');
 
   const isDeepSeek = state.settings.provider === 'deepseek';
+  const activeGeminiModel = resolveGeminiModel(state.settings.geminiModel);
   const activeModelLabel = isDeepSeek
     ? 'DeepSeek Chat'
-    : state.settings.geminiMode === 'pro'
-      ? 'Gemini 2.5 Pro (Chuyên sâu)'
-      : 'Gemini 2.5 Flash (Nhanh)';
+    : (MODEL_CATALOG[activeGeminiModel]?.label || activeGeminiModel);
 
   const tpl = getTemplateById(state.draft.templateId);
   dom.loadingTitle.textContent = `Đang rà soát bằng ${activeModelLabel}...`;
-  dom.loadingSubtitle.textContent = `Áp dụng checklist ${tpl.name} (${tpl.gradingSystems.join(', ')}) • temperature = 0.15`;
+  dom.loadingSubtitle.textContent = isDeepSeek
+    ? `Áp dụng checklist ${tpl.name} (${tpl.gradingSystems.join(', ')}) • temperature = 0.15`
+    : `Áp dụng checklist ${tpl.name} (${tpl.gradingSystems.join(', ')}) • model ${activeGeminiModel}`;
 
   dom.reviewStatusPill.textContent = 'Đang phân tích...';
   dom.reviewStatusPill.className = 'status-pill loading';
@@ -618,7 +654,7 @@ async function runAIReview() {
   try {
     const { result, usage } = await reviewRadiologyReport({
       provider: state.settings.provider,
-      geminiMode: state.settings.geminiMode,
+      geminiModel: activeGeminiModel,
       geminiApiKey: state.settings.geminiApiKey,
       deepseekApiKey: state.settings.deepseekApiKey,
       usdToVnd: state.settings.usdToVnd,
@@ -639,6 +675,7 @@ async function runAIReview() {
     state.draft.lastUsage = usage;
     state.draft.isDemo = false;
     state.draft.dismissedIssueIds = [];
+    state.draft.appliedIssueIds = [];
     saveDraftNow();
 
     renderReviewResults(result, usage, false);
@@ -683,11 +720,12 @@ function runDemoSimulation() {
   state.draft.lastUsage = demoUsage;
   state.draft.isDemo = true;
   state.draft.dismissedIssueIds = [];
+  state.draft.appliedIssueIds = [];
   saveDraftNow();
 
   dom.reviewErrorState.classList.add('hidden');
   renderReviewResults(state.draft.aiResult, demoUsage, true);
-  showToast('Đã tải kết quả mô phỏng! Bấm vào thẻ lỗi để bôi đen cụm từ cần sửa, hoặc tích checkbox để đánh dấu đã xem.');
+  showToast('Đã tải kết quả mô phỏng! Bấm nút Apply trên từng lỗi để sửa nhanh bản nháp theo gợi ý của AI.');
 
   if (window.innerWidth <= 960) {
     setMobilePane('review');
@@ -695,10 +733,151 @@ function runDemoSimulation() {
 }
 
 // ============================================================================
-// RENDER 4 AI CARDS & TEXT SELECTION / CHECKBOX DISMISSAL
+// RENDER 4 AI CARDS & ONE-CLICK APPLY / CHECKBOX DISMISSAL
 // ============================================================================
 function isIssueDismissed(issueId) {
   return Array.isArray(state.draft.dismissedIssueIds) && state.draft.dismissedIssueIds.includes(issueId);
+}
+
+function isIssueApplied(issueId) {
+  return Array.isArray(state.draft.appliedIssueIds) && state.draft.appliedIssueIds.includes(issueId);
+}
+
+function getApplicableEdit(issue) {
+  if (!issue) return null;
+  let text = typeof issue.replacement_text === 'string' ? issue.replacement_text.trim() : '';
+  let action = issue.edit_action === 'append' ? 'append' : 'replace';
+  let targetSection =
+    issue.target_section === 'impression' || issue.target_section === 'findings'
+      ? issue.target_section
+      : (issue.section === 'impression' ? 'impression' : 'findings');
+
+  // Fallback an toàn cho kết quả đã lưu trước đó chưa có trường replacement_text
+  if (!text && typeof issue.suggestion === 'string') {
+    const quotedMatch = issue.suggestion.match(/(?:sửa|đổi)\s+thành\s*:?\s*[“"]([^”"]+)[”"]/i);
+    if (quotedMatch && quotedMatch[1]) {
+      text = quotedMatch[1].trim();
+      action = 'replace';
+      targetSection = issue.section === 'impression' ? 'impression' : 'findings';
+    } else {
+      const appendMatch = issue.suggestion.match(/bổ\s+sung\s+[“"]([^”"]+)[”"]\s+vào\s+phần\s+(kết\s+luận|mô\s+tả)/i);
+      if (appendMatch && appendMatch[1]) {
+        text = `- ${appendMatch[1].trim()}`;
+        action = 'append';
+        targetSection = /kết\s+luận/i.test(appendMatch[2]) ? 'impression' : 'findings';
+      }
+    }
+  }
+
+  if (!text) return null;
+  if (action === 'replace' && !issue.exact_quote) {
+    action = 'append';
+  }
+  return { action, targetSection, text };
+}
+
+function pushUndoSnapshot() {
+  state.undoStack.push({
+    findings: state.draft.findings,
+    impression: state.draft.impression,
+    appliedIssueIds: Array.isArray(state.draft.appliedIssueIds) ? [...state.draft.appliedIssueIds] : []
+  });
+  if (state.undoStack.length > 30) {
+    state.undoStack.shift();
+  }
+  dom.btnUndoApply.classList.remove('hidden');
+}
+
+function clearUndoStack() {
+  state.undoStack = [];
+  dom.btnUndoApply.classList.add('hidden');
+}
+
+function syncAppliedIssueCardsUI() {
+  for (const issue of state.flattenedIssues) {
+    const applied = isIssueApplied(issue.id);
+    const escId = CSS.escape(issue.id);
+    const cardEl = dom.reviewResults.querySelector(`.issue-item[data-issue-id="${escId}"]`);
+    const applyBtn = dom.reviewResults.querySelector(`[data-apply-issue="${escId}"]`);
+    if (cardEl) {
+      cardEl.classList.toggle('applied', applied);
+    }
+    if (applyBtn) {
+      applyBtn.classList.toggle('applied', applied);
+      applyBtn.disabled = applied;
+      applyBtn.textContent = applied ? '✓ Đã áp dụng' : 'Apply';
+      applyBtn.title = applied
+        ? 'Đã áp dụng gợi ý này vào bản nháp'
+        : 'Đồng ý và sửa ngay bản nháp theo gợi ý của AI';
+    }
+  }
+}
+
+function applyIssueSuggestion(issue) {
+  if (!issue) return;
+  if (isIssueApplied(issue.id)) {
+    showToast('Gợi ý này đã được áp dụng trước đó.', 'warning');
+    return;
+  }
+
+  const edit = getApplicableEdit(issue);
+  if (!edit) {
+    showToast('Lỗi này chưa có đoạn sửa tự động, vui lòng chỉnh sửa trực tiếp trong bản nháp.', 'warning');
+    return;
+  }
+
+  const fieldKey = edit.targetSection === 'impression' ? 'impression' : 'findings';
+  const textarea = getTextareaForSection(fieldKey);
+  const currentText = textarea.value || '';
+
+  let nextText = currentText;
+  let highlightStart = 0;
+  let highlightEnd = 0;
+
+  if (edit.action === 'replace') {
+    const range = findQuoteRange(currentText, issue.exact_quote);
+    if (!range) {
+      showToast('Không tìm thấy cụm từ gốc trong bản nháp (có thể bạn đã chỉnh sửa trước đó).', 'warning');
+      textarea.focus();
+      return;
+    }
+    nextText = currentText.slice(0, range.start) + edit.text + currentText.slice(range.end);
+    highlightStart = range.start;
+    highlightEnd = range.start + edit.text.length;
+  } else {
+    const trimmed = currentText.replace(/\s+$/, '');
+    if (!trimmed) {
+      nextText = edit.text;
+      highlightStart = 0;
+      highlightEnd = edit.text.length;
+    } else {
+      nextText = `${trimmed}\n${edit.text}`;
+      highlightStart = trimmed.length + 1;
+      highlightEnd = nextText.length;
+    }
+  }
+
+  pushUndoSnapshot();
+
+  state.draft[fieldKey] = nextText;
+  textarea.value = nextText;
+
+  const appliedSet = new Set(Array.isArray(state.draft.appliedIssueIds) ? state.draft.appliedIssueIds : []);
+  appliedSet.add(issue.id);
+  state.draft.appliedIssueIds = Array.from(appliedSet);
+
+  updateEditorMetrics();
+  updateResolvedIssueCards();
+  syncAppliedIssueCardsUI();
+  updateIssueCounts();
+  saveDraftNow();
+
+  if (window.innerWidth > 960) {
+    selectRangeInTextarea(textarea, highlightStart, highlightEnd);
+  }
+
+  const sectionName = fieldKey === 'impression' ? 'Kết luận' : 'Mô tả';
+  showToast(`Đã áp dụng gợi ý vào phần ${sectionName}.`);
 }
 
 function toggleIssueDismissed(issueId, dismissed) {
@@ -734,7 +913,7 @@ function updateIssueCounts() {
 
   for (const { items, countEl } of groups) {
     const total = items.length;
-    const remainingItems = items.filter((i) => !isIssueDismissed(i.id));
+    const remainingItems = items.filter((i) => !isIssueDismissed(i.id) && !isIssueApplied(i.id));
     const remaining = remainingItems.length;
     totalRemaining += remaining;
 
@@ -830,18 +1009,37 @@ function renderIssueCardList(containerEl, items, emptyText) {
     .map((item) => {
       const secLabel = item.section === 'impression' ? 'Kết luận' : 'Mô tả';
       const dismissed = isIssueDismissed(item.id);
+      const applied = isIssueApplied(item.id);
+      const edit = getApplicableEdit(item);
       const quoteHtml = item.exact_quote
         ? `<div class="issue-quote">“${escapeHtml(item.exact_quote)}”</div>`
         : '';
 
+      const applyBtnHtml = edit
+        ? `<button
+            type="button"
+            class="btn-apply-issue${applied ? ' applied' : ''}"
+            data-apply-issue="${escapeHtml(item.id)}"
+            title="${applied ? 'Đã áp dụng gợi ý này vào bản nháp' : 'Đồng ý và sửa ngay bản nháp theo gợi ý của AI'}"
+            ${applied ? 'disabled' : ''}
+          >${applied ? '✓ Đã áp dụng' : 'Apply'}</button>`
+        : '';
+
+      const previewLabel = edit
+        ? edit.action === 'append'
+          ? (edit.targetSection === 'impression' ? 'Thêm vào Kết luận:' : 'Thêm vào Mô tả:')
+          : 'Sửa thành:'
+        : '';
+      const replacementHtml = edit
+        ? `<div class="issue-replacement"><span class="issue-replacement-label">${escapeHtml(previewLabel)}</span>${escapeHtml(edit.text)}</div>`
+        : '';
+
       return `
         <div
-          class="issue-item sev-${escapeHtml(item.severity)}${dismissed ? ' dismissed' : ''}"
+          class="issue-item sev-${escapeHtml(item.severity)}${dismissed ? ' dismissed' : ''}${applied ? ' applied' : ''}"
           data-issue-id="${escapeHtml(item.id)}"
           data-section="${escapeHtml(item.section)}"
           tabindex="0"
-          role="button"
-          title="Bấm để nhảy tới đúng dòng và bôi đen cụm từ cần sửa"
         >
           <label class="issue-check-wrap" title="Đánh dấu đã xem / không cần quan tâm nữa">
             <input
@@ -860,23 +1058,25 @@ function renderIssueCardList(containerEl, items, emptyText) {
                 <span class="badge-dismissed${dismissed ? '' : ' hidden'}" data-dismissed-badge="${escapeHtml(item.id)}">Đã xem</span>
                 <span class="badge-resolved hidden" data-resolved-badge="${escapeHtml(item.id)}">Đã chỉnh sửa</span>
               </div>
-              <span class="issue-locate-hint">${item.exact_quote ? 'Bấm để bôi đen →' : ''}</span>
+              ${applyBtnHtml}
             </div>
             ${quoteHtml}
             <p class="issue-desc">${escapeHtml(item.issue)}</p>
             ${item.suggestion ? `<p class="issue-suggestion"><strong>Gợi ý:</strong> ${escapeHtml(item.suggestion)}</p>` : ''}
+            ${replacementHtml}
           </div>
         </div>
       `;
     })
     .join('');
 
-  // Gắn tương tác Checkbox & Click bôi đen cho từng thẻ lỗi
+  // Gắn tương tác Checkbox, nút Apply & định vị nhanh trên từng thẻ lỗi
   containerEl.querySelectorAll('.issue-item').forEach((cardEl) => {
     const issueId = cardEl.dataset.issueId;
     const issue = issueById.get(issueId);
     const checkWrap = cardEl.querySelector('.issue-check-wrap');
     const checkbox = cardEl.querySelector('.issue-checkbox');
+    const applyBtn = cardEl.querySelector('.btn-apply-issue');
 
     if (checkWrap) {
       checkWrap.addEventListener('click', (e) => {
@@ -891,19 +1091,23 @@ function renderIssueCardList(containerEl, items, emptyText) {
       });
     }
 
+    if (applyBtn) {
+      applyBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        applyIssueSuggestion(issue);
+      });
+    }
+
     const activateCard = () => {
       if (window.innerWidth <= 960) {
         setMobilePane('editor');
       }
-      const located = selectIssueInEditor(issue);
-      if (!located) {
-        showToast('Cụm từ này không còn khớp nguyên văn (có thể bạn đã chỉnh sửa).', 'warning');
-      }
+      selectIssueInEditor(issue);
     };
 
     cardEl.addEventListener('click', activateCard);
     cardEl.addEventListener('keydown', (e) => {
-      if (e.target === checkbox) return;
+      if (e.target === checkbox || e.target === applyBtn) return;
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
         activateCard();
@@ -913,17 +1117,20 @@ function renderIssueCardList(containerEl, items, emptyText) {
 }
 
 /**
- * Gắn nhãn "Đã chỉnh sửa" cho các thẻ lỗi có exact_quote không còn trong bản nháp.
+ * Gắn nhãn "Đã chỉnh sửa" cho các thẻ lỗi được chỉnh tay (không qua nút Apply) khi exact_quote không còn trong bản nháp.
  */
 function updateResolvedIssueCards() {
   for (const issue of state.flattenedIssues) {
     if (!issue.exact_quote) continue;
+    const badgeEl = dom.reviewResults.querySelector(`[data-resolved-badge="${CSS.escape(issue.id)}"]`);
+    if (!badgeEl) continue;
+    if (isIssueApplied(issue.id)) {
+      badgeEl.classList.add('hidden');
+      continue;
+    }
     const textarea = getTextareaForSection(issue.section);
     const isStillPresent = Boolean(findQuoteRange(textarea.value || '', issue.exact_quote));
-    const badgeEl = dom.reviewResults.querySelector(`[data-resolved-badge="${CSS.escape(issue.id)}"]`);
-    if (badgeEl) {
-      badgeEl.classList.toggle('hidden', isStillPresent);
-    }
+    badgeEl.classList.toggle('hidden', isStillPresent);
   }
 }
 
@@ -947,6 +1154,8 @@ function applySelectedTemplate() {
   state.draft.lastUsage = null;
   state.draft.isDemo = false;
   state.draft.dismissedIssueIds = [];
+  state.draft.appliedIssueIds = [];
+  clearUndoStack();
 
   saveDraftNow();
   syncDraftToInputs();
@@ -962,8 +1171,8 @@ function loadSampleErrorCase(silent = false) {
   state.draft.lastUsage = null;
   state.draft.isDemo = false;
   state.draft.dismissedIssueIds = [];
-  state.undoSnapshot = null;
-  dom.btnUndoApply.classList.add('hidden');
+  state.draft.appliedIssueIds = [];
+  clearUndoStack();
 
   saveDraftNow();
   syncDraftToInputs();
@@ -984,12 +1193,8 @@ function applyRevisedReportToDraft() {
     return;
   }
 
-  // Lưu bản sao để cho phép hoàn tác 1 chạm
-  state.undoSnapshot = {
-    findings: state.draft.findings,
-    impression: state.draft.impression
-  };
-  dom.btnUndoApply.classList.remove('hidden');
+  // Lưu bản sao để cho phép hoàn tác
+  pushUndoSnapshot();
 
   state.draft.findings = revised.findings || state.draft.findings;
   state.draft.impression = revised.impression || state.draft.impression;
@@ -1007,18 +1212,24 @@ function applyRevisedReportToDraft() {
 }
 
 function undoApplyRevised() {
-  if (!state.undoSnapshot) return;
-  state.draft.findings = state.undoSnapshot.findings;
-  state.draft.impression = state.undoSnapshot.impression;
-  state.undoSnapshot = null;
-  dom.btnUndoApply.classList.add('hidden');
+  if (!state.undoStack.length) return;
+  const snapshot = state.undoStack.pop();
+  state.draft.findings = snapshot.findings;
+  state.draft.impression = snapshot.impression;
+  state.draft.appliedIssueIds = Array.isArray(snapshot.appliedIssueIds) ? snapshot.appliedIssueIds : [];
+
+  if (state.undoStack.length === 0) {
+    dom.btnUndoApply.classList.add('hidden');
+  }
 
   dom.findingsInput.value = state.draft.findings;
   dom.impressionInput.value = state.draft.impression;
   updateEditorMetrics();
   updateResolvedIssueCards();
+  syncAppliedIssueCardsUI();
+  updateIssueCounts();
   saveDraftNow();
-  showToast('Đã khôi phục bản nháp trước khi áp dụng.');
+  showToast('Đã hoàn tác chỉnh sửa trước đó.');
 }
 
 async function copyRevisedForRIS() {
@@ -1067,6 +1278,7 @@ function openSettingsModal(initialTab = 'api') {
   dom.providerRadios.forEach((radio) => {
     radio.checked = radio.value === state.settings.provider;
   });
+  dom.geminiModelSelect.value = resolveGeminiModel(state.settings.geminiModel);
   dom.geminiApiKey.value = state.settings.geminiApiKey || '';
   dom.deepseekApiKey.value = state.settings.deepseekApiKey || '';
   dom.usdToVndRate.value = state.settings.usdToVnd || 25500;
@@ -1094,6 +1306,7 @@ function switchSettingsTab(tabName) {
 function saveSettingsFromModal() {
   const selectedProvider = Array.from(dom.providerRadios).find((r) => r.checked)?.value || 'gemini';
   state.settings.provider = selectedProvider;
+  state.settings.geminiModel = resolveGeminiModel(dom.geminiModelSelect.value);
   state.settings.geminiApiKey = dom.geminiApiKey.value.trim();
   state.settings.deepseekApiKey = dom.deepseekApiKey.value.trim();
   state.settings.usdToVnd = Math.max(15000, Number(dom.usdToVndRate.value) || 25500);
@@ -1203,18 +1416,18 @@ function bindEvents() {
     if (e.target === dom.checklistModal) closeChecklistModal();
   });
 
-  // Quick Gemini Mode Switcher
-  dom.btnModeFast.addEventListener('click', () => {
-    state.settings.geminiMode = 'fast';
+  // Quick Gemini Model Switcher
+  dom.btnModeHydrogen.addEventListener('click', () => {
+    state.settings.geminiModel = GEMINI_MODELS.HYDROGEN;
     saveSettings();
     renderProviderControls();
-    showToast('Chế độ Nhanh: Gemini 2.5 Flash');
+    showToast('Đã chọn model: Gemini 4 Hydrogen (gemini-4-hydrogen)');
   });
-  dom.btnModePro.addEventListener('click', () => {
-    state.settings.geminiMode = 'pro';
+  dom.btnModeFlash.addEventListener('click', () => {
+    state.settings.geminiModel = GEMINI_MODELS.FLASH;
     saveSettings();
     renderProviderControls();
-    showToast('Chế độ Chuyên sâu: Gemini 2.5 Pro');
+    showToast('Đã chọn model: Gemini 3.8 Flash (gemini-3.8-flash)');
   });
   dom.deepseekActiveBadge.addEventListener('click', () => openSettingsModal('api'));
 
@@ -1287,8 +1500,7 @@ function bindEvents() {
     if (!isDraftNonEmpty(state.draft)) return;
     if (!window.confirm('Xóa trắng nội dung ca hiện tại?')) return;
     state.draft = createEmptyDraft(state.draft.templateId);
-    state.undoSnapshot = null;
-    dom.btnUndoApply.classList.add('hidden');
+    clearUndoStack();
     saveDraftNow();
     syncDraftToInputs();
   });

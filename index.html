@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="vi" data-theme="dark">
+<html lang="vi" data-theme="light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -48,13 +48,13 @@
       </div>
 
       <div class="topbar-right">
-        <!-- Quick Provider / Gemini Mode Switcher -->
-        <div class="model-switcher" id="geminiModeGroup" title="Chuyển nhanh chế độ Gemini">
-          <button type="button" class="mode-btn active" data-gemini-mode="fast" id="btnModeFast">
-            <span class="mode-dot fast"></span>Nhanh <small>2.5 Flash</small>
+        <!-- Quick Provider / Gemini Model Switcher -->
+        <div class="model-switcher" id="geminiModeGroup" title="Chọn nhanh model Gemini">
+          <button type="button" class="mode-btn active" data-gemini-model="gemini-4-hydrogen" id="btnModeHydrogen" title="Sử dụng model gemini-4-hydrogen">
+            <span class="mode-dot pro"></span>4 Hydrogen
           </button>
-          <button type="button" class="mode-btn" data-gemini-mode="pro" id="btnModePro">
-            <span class="mode-dot pro"></span>Chuyên sâu <small>2.5 Pro</small>
+          <button type="button" class="mode-btn" data-gemini-model="gemini-3.8-flash" id="btnModeFlash" title="Sử dụng model gemini-3.8-flash">
+            <span class="mode-dot fast"></span>3.8 Flash
           </button>
         </div>
         <div class="provider-badge hidden" id="deepseekActiveBadge" title="Đang dùng DeepSeek API (đổi trong Cài đặt)">
@@ -69,7 +69,7 @@
         </button>
 
         <!-- Theme Toggle -->
-        <button id="btnThemeToggle" class="btn btn-icon" type="button" title="Chuyển chế độ Tối / Sáng (Dark / Light Mode)" aria-label="Chuyển giao diện Sáng Tối">
+        <button id="btnThemeToggle" class="btn btn-icon" type="button" title="Chuyển chế độ Sáng / Tối (Light / Dark Mode)" aria-label="Chuyển giao diện Sáng Tối">
           <svg class="icon-sun" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
           <svg class="icon-moon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
         </button>
@@ -231,7 +231,7 @@
             <div class="empty-tips">
               <div class="tip-item">
                 <span class="tip-num">1</span>
-                <span>Bấm <strong>Tải ca mẫu có lỗi</strong> để thử nghiệm ngay quá trình rà soát và bôi đen lỗi.</span>
+                <span>Bấm <strong>Tải ca mẫu có lỗi</strong> để thử nghiệm ngay quá trình rà soát và áp dụng chỉnh sửa tự động.</span>
               </div>
               <div class="tip-item">
                 <span class="tip-num">2</span>
@@ -239,7 +239,7 @@
               </div>
               <div class="tip-item">
                 <span class="tip-num">3</span>
-                <span>Bấm vào thẻ lỗi để nhảy tới đúng dòng và bôi đen sẵn cụm từ cần sửa; tích checkbox để đánh dấu lỗi đã xem.</span>
+                <span>Bấm nút <strong>Apply</strong> trên từng thẻ lỗi để sửa trực tiếp bản nháp theo gợi ý AI; tích checkbox để đánh dấu đã xem.</span>
               </div>
             </div>
             <div class="empty-actions">
@@ -373,7 +373,7 @@
                 <input type="radio" name="aiProvider" value="gemini" checked />
                 <div class="radio-card-body">
                   <strong>Google Gemini API</strong>
-                  <span>Hỗ trợ chuyển nhanh 2.5 Flash &amp; 2.5 Pro, ép JSON schema gốc</span>
+                  <span>Chọn model <code>gemini-4-hydrogen</code> hoặc <code>gemini-3.8-flash</code>, ép JSON schema gốc</span>
                 </div>
               </label>
               <label class="radio-card">
@@ -384,6 +384,15 @@
                 </div>
               </label>
             </div>
+          </div>
+
+          <div class="form-group">
+            <label for="geminiModelSelect" class="form-label">Model Gemini</label>
+            <select id="geminiModelSelect" class="form-input">
+              <option value="gemini-4-hydrogen">Gemini 4 Hydrogen (gemini-4-hydrogen)</option>
+              <option value="gemini-3.8-flash">Gemini 3.8 Flash (gemini-3.8-flash)</option>
+            </select>
+            <p class="form-help">Đồng bộ trực tiếp với thanh chọn nhanh trên tiêu đề.</p>
           </div>
 
           <div class="form-group">

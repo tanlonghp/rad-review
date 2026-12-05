@@ -1,32 +1,51 @@
 /**
  * js/api.js
  * Xử lý gọi API đa nhà cung cấp (Google Gemini API & DeepSeek API),
- * ép định dạng JSON có cấu trúc, chống ảo giác (temperature = 0.15),
- * tính toán số token và ước tính chi phí VNĐ.
+ * ép định dạng JSON có cấu trúc, tính toán số token và ước tính chi phí VNĐ.
  */
 
 import { buildDynamicChecklistPrompt } from './templates.js';
 
+export const GEMINI_MODELS = {
+  HYDROGEN: 'gemini-4-hydrogen',
+  FLASH: 'gemini-3.8-flash'
+};
+
+export const DEFAULT_GEMINI_MODEL = GEMINI_MODELS.HYDROGEN;
+
 export const MODEL_CATALOG = {
-  'gemini-2.5-flash': {
+  'gemini-4-hydrogen': {
     provider: 'gemini',
-    label: 'Gemini 2.5 Flash (Nhanh)',
-    inputUsdPer1M: 0.30,
-    outputUsdPer1M: 2.50
+    label: 'Gemini 4 Hydrogen',
+    shortLabel: '4 Hydrogen',
+    inputUsdPer1M: 1.50,
+    outputUsdPer1M: 7.50
   },
-  'gemini-2.5-pro': {
+  'gemini-3.8-flash': {
     provider: 'gemini',
-    label: 'Gemini 2.5 Pro (Chuyên sâu)',
-    inputUsdPer1M: 1.25,
-    outputUsdPer1M: 10.00
+    label: 'Gemini 3.8 Flash',
+    shortLabel: '3.8 Flash',
+    inputUsdPer1M: 0.75,
+    outputUsdPer1M: 3.75
   },
   'deepseek-chat': {
     provider: 'deepseek',
     label: 'DeepSeek Chat',
+    shortLabel: 'DeepSeek',
     inputUsdPer1M: 0.27,
     outputUsdPer1M: 1.10
   }
 };
+
+export function resolveGeminiModel(modelOrLegacyMode) {
+  if (modelOrLegacyMode === GEMINI_MODELS.FLASH || modelOrLegacyMode === 'fast') {
+    return GEMINI_MODELS.FLASH;
+  }
+  if (modelOrLegacyMode === GEMINI_MODELS.HYDROGEN || modelOrLegacyMode === 'pro') {
+    return GEMINI_MODELS.HYDROGEN;
+  }
+  return DEFAULT_GEMINI_MODEL;
+}
 
 /**
  * Gemini native JSON Schema (OpenAPI 3.0 subset) để ép output chuẩn 4 thẻ.
@@ -52,10 +71,33 @@ const GEMINI_ISSUE_ITEM_SCHEMA = {
     },
     suggestion: {
       type: 'STRING',
-      description: 'Đề xuất chỉnh sửa hoặc bổ sung cụ thể.'
+      description: 'Đề xuất chỉnh sửa hoặc bổ sung cụ thể cho bác sĩ.'
+    },
+    edit_action: {
+      type: 'STRING',
+      enum: ['replace', 'append'],
+      description: '"replace" để thay thế trực tiếp exact_quote trong target_section bằng replacement_text; "append" để thêm dòng mới vào cuối target_section (VD: bổ sung tổn thương bị sót vào Kết luận).'
+    },
+    target_section: {
+      type: 'STRING',
+      enum: ['findings', 'impression'],
+      description: 'Phần bản nháp sẽ được sửa khi bấm nút Apply ("findings" hoặc "impression").'
+    },
+    replacement_text: {
+      type: 'STRING',
+      description: 'Đoạn văn bản hoàn chỉnh, sạch (KHÔNG có tiền tố như "Sửa thành:" hay dấu ngoặc kép bao ngoài) để thay thế trực tiếp cho exact_quote hoặc thêm vào cuối target_section khi bấm Apply. Nếu thiếu dữ liệu lâm sàng/hình ảnh, dùng [cần bổ sung ...] thay vì tự bịa.'
     }
   },
-  required: ['severity', 'section', 'exact_quote', 'issue', 'suggestion']
+  required: [
+    'severity',
+    'section',
+    'exact_quote',
+    'issue',
+    'suggestion',
+    'edit_action',
+    'target_section',
+    'replacement_text'
+  ]
 };
 
 export const GEMINI_RESPONSE_SCHEMA = {
@@ -109,10 +151,12 @@ export function buildSystemPrompt({ templateId, customRules }) {
     '2. Trong phần revised_report, nếu thiếu dữ liệu quan trọng để kết luận hoặc phân độ, PHẢI đánh dấu rõ bằng cụm [cần bổ sung ...] thay vì tự suy diễn.',
     '3. So sánh chéo cực kỳ nghiêm ngặt giữa Ngữ cảnh lâm sàng, phần Mô tả (findings) và phần Kết luận (impression): bắt triệt để lỗi nhầm bên (Phải/Trái), nhầm hạ phân thùy/tầng đốt sống, lệch số đo, sót tổn thương có ý nghĩa lâm sàng.',
     '4. Kiểm tra chặt lỗi sai thuật ngữ phương tiện (ví dụ: dùng "giảm âm/tăng âm" của siêu âm trên CT/MRI; dùng "tỷ trọng" của CT trên MRI; dùng "tín hiệu" của MRI trên CT).',
-    '5. Quy tắc trích dẫn exact_quote (QUAN TRỌNG CHO HỆ THỐNG BÔI ĐEN TỰ ĐỘNG):',
+    '5. Quy tắc trích dẫn exact_quote và chỉnh sửa nhanh 1 chạm (Apply):',
     '   - Với mọi mục trong logic_errors, terminology_and_grading, missing_details: trường "section" phải là "findings" hoặc "impression".',
-    '   - Trường "exact_quote" PHẢI trích nguyên văn CHÍNH XÁC từng ký tự (kể cả hoa/thường, dấu câu, khoảng trắng) một cụm từ ngắn (từ 3 đến 18 từ) đang có thật trong đúng phần section đó của bản nháp để giao diện bôi đen chính xác.',
-    '   - Nếu là chi tiết bị thiếu hoàn toàn chưa được nhắc tới, hãy trích câu liên quan gần nhất (ví dụ câu mô tả tạng đó hoặc câu cuối đoạn) để bác sĩ nhảy tới đúng dòng cần bổ sung; chỉ để chuỗi rỗng "" nếu phần đó hoàn toàn trống.',
+    '   - Trường "exact_quote" PHẢI trích nguyên văn CHÍNH XÁC từng ký tự (kể cả hoa/thường, dấu câu, khoảng trắng) một cụm từ ngắn gọn (3 đến 18 từ), khu trú đúng phần cần sửa và TRÁNH chồng lấn giữa các lỗi khác nhau để bác sĩ bấm Apply từng lỗi độc lập.',
+    '   - Nếu là chi tiết bị thiếu hoàn toàn chưa được nhắc tới, trích cụm từ/câu liên quan gần nhất để nối thêm thông tin; chỉ để chuỗi rỗng "" nếu phần đó hoàn toàn trống.',
+    '   - Trường "edit_action": dùng "replace" khi thay thế trực tiếp exact_quote bằng replacement_text (khi đó target_section PHẢI trùng với section); dùng "append" khi cần thêm một dòng gạch đầu dòng mới vào cuối target_section (ví dụ: phát hiện tổn thương ở findings bị sót ở impression -> section="findings", target_section="impression", edit_action="append").',
+    '   - Trường "replacement_text": PHẢI là văn bản báo cáo sạch, lắp trực tiếp được vào bản nháp (TUYỆT ĐỐI không kèm lời dẫn như "Sửa thành:", "Đổi thành:" hay dấu ngoặc kép bao ngoài). Luôn giữ quy ước dấu "#" trước số đo kích thước và dùng [cần bổ sung ...] nếu thiếu dữ liệu thực tế.',
     '6. Quy ước dấu "#" trước mọi số đo kích thước (hiểu là "khoảng"):',
     '   - Mọi số đo kích thước, đường kính, bề dày, chiều dài, độ lệch đường giữa... (VD: đơn vị mm, cm) BẮT BUỘC phải có dấu "#" ngay phía trước con số (chấp nhận dạng "#18 mm" hoặc "# 18 mm", "#34 x 28 mm" hoặc "# 34 x 28 mm").',
     '   - Nếu bản nháp ghi số đo kích thước nhưng THIẾU dấu "#" phía trước (VD: "kích thước 34 x 28 mm", "đường kính 11 mm"), PHẢI báo lỗi mức "medium" vào mục "terminology_and_grading", trích nguyên văn cụm từ chứa số đo thiếu "#" vào "exact_quote" và đề xuất thêm dấu "#" phía trước.',
@@ -129,9 +173,9 @@ export function buildSystemPrompt({ templateId, customRules }) {
     'Trả về DUY NHẤT một đối tượng JSON hợp lệ (không bọc markdown, không thêm lời giải thích ngoài JSON) theo đúng cấu trúc:',
     '{',
     '  "summary": "string",',
-    '  "logic_errors": [{ "severity": "high|medium|info", "section": "findings|impression", "exact_quote": "string", "issue": "string", "suggestion": "string" }],',
-    '  "terminology_and_grading": [{ "severity": "high|medium|info", "section": "findings|impression", "exact_quote": "string", "issue": "string", "suggestion": "string" }],',
-    '  "missing_details": [{ "severity": "high|medium|info", "section": "findings|impression", "exact_quote": "string", "issue": "string", "suggestion": "string" }],',
+    '  "logic_errors": [{ "severity": "high|medium|info", "section": "findings|impression", "exact_quote": "string", "issue": "string", "suggestion": "string", "edit_action": "replace|append", "target_section": "findings|impression", "replacement_text": "string" }],',
+    '  "terminology_and_grading": [{ "severity": "high|medium|info", "section": "findings|impression", "exact_quote": "string", "issue": "string", "suggestion": "string", "edit_action": "replace|append", "target_section": "findings|impression", "replacement_text": "string" }],',
+    '  "missing_details": [{ "severity": "high|medium|info", "section": "findings|impression", "exact_quote": "string", "issue": "string", "suggestion": "string", "edit_action": "replace|append", "target_section": "findings|impression", "replacement_text": "string" }],',
     '  "revised_report": { "findings": "string", "impression": "string" }',
     '}'
   ];
@@ -189,13 +233,25 @@ function parseAndNormalizeReviewJson(rawText) {
     if (!Array.isArray(arr)) return [];
     return arr
       .filter((item) => item && typeof item === 'object')
-      .map((item) => ({
-        severity: ['high', 'medium', 'info'].includes(item.severity) ? item.severity : 'medium',
-        section: item.section === 'impression' ? 'impression' : 'findings',
-        exact_quote: typeof item.exact_quote === 'string' ? item.exact_quote.trim() : '',
-        issue: typeof item.issue === 'string' ? item.issue.trim() : '',
-        suggestion: typeof item.suggestion === 'string' ? item.suggestion.trim() : ''
-      }))
+      .map((item) => {
+        const section = item.section === 'impression' ? 'impression' : 'findings';
+        const targetSection =
+          item.target_section === 'impression' || item.target_section === 'findings'
+            ? item.target_section
+            : section;
+        const editAction = item.edit_action === 'append' ? 'append' : 'replace';
+
+        return {
+          severity: ['high', 'medium', 'info'].includes(item.severity) ? item.severity : 'medium',
+          section,
+          exact_quote: typeof item.exact_quote === 'string' ? item.exact_quote.trim() : '',
+          issue: typeof item.issue === 'string' ? item.issue.trim() : '',
+          suggestion: typeof item.suggestion === 'string' ? item.suggestion.trim() : '',
+          edit_action: editAction,
+          target_section: targetSection,
+          replacement_text: typeof item.replacement_text === 'string' ? item.replacement_text.trim() : ''
+        };
+      })
       .filter((item) => item.issue || item.suggestion);
   };
 
@@ -224,7 +280,7 @@ function parseAndNormalizeReviewJson(rawText) {
  * Tính ước tính chi phí VNĐ từ số token đầu vào & đầu ra.
  */
 export function calculateUsageCost({ model, inputTokens = 0, outputTokens = 0, usdToVnd = 25500 }) {
-  const pricing = MODEL_CATALOG[model] || MODEL_CATALOG['gemini-2.5-flash'];
+  const pricing = MODEL_CATALOG[model] || MODEL_CATALOG[DEFAULT_GEMINI_MODEL];
   const inputUsd = (inputTokens / 1_000_000) * pricing.inputUsdPer1M;
   const outputUsd = (outputTokens / 1_000_000) * pricing.outputUsdPer1M;
   const totalUsd = inputUsd + outputUsd;
@@ -248,7 +304,7 @@ export function formatVnd(amount) {
 }
 
 /**
- * Gọi Google Gemini API (gemini-2.5-flash hoặc gemini-2.5-pro)
+ * Gọi Google Gemini API (gemini-4-hydrogen hoặc gemini-3.8-flash)
  */
 async function callGeminiAPI({ apiKey, model, systemPrompt, userPrompt, signal }) {
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
@@ -264,7 +320,6 @@ async function callGeminiAPI({ apiKey, model, systemPrompt, userPrompt, signal }
       }
     ],
     generationConfig: {
-      temperature: 0.15,
       responseMimeType: 'application/json',
       responseSchema: GEMINI_RESPONSE_SCHEMA
     }
@@ -281,17 +336,28 @@ async function callGeminiAPI({ apiKey, model, systemPrompt, userPrompt, signal }
 
   if (!response.ok) {
     const apiMsg = data?.error?.message || `HTTP ${response.status}`;
-    if (response.status === 400 || response.status === 401 || response.status === 403) {
+    if (
+      response.status === 401 ||
+      response.status === 403 ||
+      (response.status === 400 && /api[_ ]?key/i.test(apiMsg))
+    ) {
       throw new Error(`Gemini API Key không hợp lệ hoặc thiếu quyền (${apiMsg}). Hãy kiểm tra lại trong Cài đặt.`);
+    }
+    if (response.status === 404) {
+      throw new Error(`Model "${model}" không khả dụng trên tài khoản API của bạn (404): ${apiMsg}`);
     }
     if (response.status === 429) {
       throw new Error(`Gemini API vượt giới hạn gọi (429): ${apiMsg}`);
     }
-    throw new Error(`Lỗi Gemini API: ${apiMsg}`);
+    throw new Error(`Lỗi Gemini API (${response.status}): ${apiMsg}`);
   }
 
   const candidate = data?.candidates?.[0];
-  const rawText = candidate?.content?.parts?.map((p) => p.text || '').join('') || '';
+  const parts = Array.isArray(candidate?.content?.parts) ? candidate.content.parts : [];
+  const nonThoughtParts = parts.filter((p) => !p.thought);
+  const rawText = (nonThoughtParts.length > 0 ? nonThoughtParts : parts)
+    .map((p) => p.text || '')
+    .join('');
   if (!rawText) {
     const finishReason = candidate?.finishReason || 'UNKNOWN';
     throw new Error(`Gemini không trả về nội dung (finishReason: ${finishReason}).`);
@@ -299,7 +365,7 @@ async function callGeminiAPI({ apiKey, model, systemPrompt, userPrompt, signal }
 
   const meta = data?.usageMetadata || {};
   const inputTokens = Number(meta.promptTokenCount || 0);
-  // Gemini 2.5 có thể tính thêm thoughtsTokenCount vào đầu ra
+  // Gemini 3.8 / 4 tính thêm thoughtsTokenCount vào đầu ra
   const outputTokens = Number(meta.candidatesTokenCount || 0) + Number(meta.thoughtsTokenCount || 0);
 
   return {
@@ -366,6 +432,7 @@ async function callDeepSeekAPI({ apiKey, systemPrompt, userPrompt, signal }) {
  */
 export async function reviewRadiologyReport({
   provider,
+  geminiModel,
   geminiMode,
   geminiApiKey,
   deepseekApiKey,
@@ -400,12 +467,12 @@ export async function reviewRadiologyReport({
     return { result, usage };
   }
 
-  // Mặc định: Gemini API
+  // Mặc định: Gemini API (gemini-4-hydrogen hoặc gemini-3.8-flash)
   const key = (geminiApiKey || '').trim();
   if (!key) {
     throw new Error('Chưa nhập Gemini API Key. Vui lòng mở Cài đặt (⚙) để nhập API Key (hoặc bấm "Chạy thử mô phỏng").');
   }
-  const model = geminiMode === 'pro' ? 'gemini-2.5-pro' : 'gemini-2.5-flash';
+  const model = resolveGeminiModel(geminiModel || geminiMode);
   const { result, inputTokens, outputTokens } = await callGeminiAPI({
     apiKey: key,
     model,
