@@ -186,14 +186,17 @@
 
         <!-- Editor Footer / Primary Action -->
         <div class="editor-footer">
-          <div class="footer-meta">
-            <span id="wordCountMeta" class="muted">0 từ • 0 ký tự</span>
-            <span id="abbrFeedback" class="abbr-feedback" aria-live="polite"></span>
+          <div class="history-controls" role="group" aria-label="Hoàn tác và làm lại">
+            <button id="btnUndo" class="btn btn-secondary btn-sm" type="button" title="Hoàn tác (Ctrl+Z)" aria-label="Hoàn tác" disabled>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>
+              <span>Hoàn tác</span>
+            </button>
+            <button id="btnRedo" class="btn btn-secondary btn-sm" type="button" title="Làm lại (Ctrl+Y hoặc Ctrl+Shift+Z)" aria-label="Làm lại" disabled>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3L21 13"/></svg>
+              <span>Làm lại</span>
+            </button>
           </div>
           <div class="footer-actions">
-            <button id="btnUndoApply" class="btn btn-ghost btn-sm hidden" type="button" title="Khôi phục bản nháp trước khi áp dụng đề xuất AI">
-              ↩ Hoàn tác áp dụng
-            </button>
             <button id="btnReviewAI" class="btn btn-primary" type="button" title="Gửi bản nháp cho AI rà soát (Ctrl + Enter)">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 2a4 4 0 0 1 4 4v1h1a3 3 0 0 1 0 6h-1v1a4 4 0 0 1-8 0v-1H7a3 3 0 0 1 0-6h1V6a4 4 0 0 1 4-4z"/><circle cx="12" cy="10" r="1"/></svg>
               <span>Rà soát AI</span>

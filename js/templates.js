@@ -14,7 +14,7 @@ export const REPORT_TEMPLATES = [
     modalityBadge: 'CT Sọ',
     gradingSystems: ['ASPECTS', 'Marshall', 'Fisher (SAH)', 'ICH Score'],
     checklistItems: [
-      'Thuật ngữ CT chuẩn: giảm/đồng/tăng tỷ trọng (HU), không dùng từ siêu âm (giảm âm) hay MRI (tăng tín hiệu).',
+      'Thuật ngữ CT chuẩn: giảm/đồng/tăng tỷ trọng hoặc đậm độ (HU) đều hoàn toàn đúng (không nhắc sửa "đậm độ" thành "tỷ trọng"); không dùng từ siêu âm (giảm âm) hay MRI (tăng tín hiệu).',
       'Đánh giá phân biệt chất xám - chất trắng, dấu hiệu nhồi máu sớm (ASPECTS) hoặc chảy máu nội sọ (vị trí, thể tích ABC/2, tràn máu não thất).',
       'Đường giữa lệch mấy mm sang phải/trái, dấu hiệu thoát vị não, chèn ép bể đáy.',
       'Hệ thống não thất (giãn/xẹp/cân đối), khoang dưới nhện.',
@@ -38,7 +38,7 @@ export const REPORT_TEMPLATES = [
     modalityBadge: 'CT Ngực',
     gradingSystems: ['Fleischner 2017', 'Lung-RADS', 'IASLC (Hạch trung thất)', 'Wells/PESI (PE)'],
     checklistItems: [
-      'Thuật ngữ CT chuẩn: nốt đặc / bán đặc / kính mờ (GGO), đông đặc, xơ dải, giãn phế quản, tỷ trọng mô mềm/mỡ/vôi.',
+      'Thuật ngữ CT chuẩn: nốt đặc / bán đặc / kính mờ (GGO), đông đặc, xơ dải, giãn phế quản, tỷ trọng hoặc đậm độ mô mềm/mỡ/vôi (chấp nhận cả "đậm độ" và "tỷ trọng", không nhắc sửa "đậm độ" thành "tỷ trọng").',
       'Mô tả nốt phổi: vị trí (thùy/phân thùy, Phải/Trái), kích thước trung bình (mm), bờ (đều/tua gai), vôi hóa/tạo hang -> áp dụng Fleischner 2017 hoặc Lung-RADS.',
       'Đường thở lớn (khí quản, phế quản gốc), màng phổi (tràn dịch/tràn khí, dày màng phổi).',
       'Trung thất: kích thước hạch theo trục ngắn (mm) và nhóm hạch, mạch máu lớn (động mạch chủ, động mạch phổi), màng ngoài tim.',
@@ -62,7 +62,7 @@ export const REPORT_TEMPLATES = [
     modalityBadge: 'CT Bụng',
     gradingSystems: ['LI-RADS (Gan)', 'Bosniak 2019 (Nang thận)', 'CTSI/Balthazar (Viêm tụy)', 'O-RADS CT'],
     checklistItems: [
-      'Thuật ngữ CT chuẩn: giảm/đồng/tăng tỷ trọng (HU), ngấm thuốc theo các thì (động mạch, tĩnh mạch cửa, muộn); tuyệt đối không dùng từ siêu âm ("giảm âm", "tăng âm") hay MRI.',
+      'Thuật ngữ CT chuẩn: giảm/đồng/tăng tỷ trọng hoặc đậm độ (HU) đều hoàn toàn đúng (không nhắc sửa "đậm độ" thành "tỷ trọng"), ngấm thuốc theo các thì (động mạch, tĩnh mạch cửa, muộn); tuyệt đối không dùng từ siêu âm ("giảm âm", "tăng âm") hay MRI.',
       'Khối u gan (nếu có xơ gan/viêm gan B): kích thước, hạ phân thùy, ngấm thuốc mạnh thì động mạch (APHE), thải thuốc (washout), vỏ bao, huyết khối tĩnh mạch cửa -> phân độ LI-RADS.',
       'Tổn thương dạng nang thận: độ dày vách/thành, số lượng vách, nốt ngấm thuốc -> phân độ Bosniak 2019.',
       'Đường mật trong/ngoài gan, túi mật, tụy (ống tụy chính, thâm nhiễm quanh tụy), lách, tuyến thượng thận, ống tiêu hóa (ruột thừa, đại tràng).',
@@ -90,7 +90,7 @@ export const REPORT_TEMPLATES = [
     modalityBadge: 'MRI Sọ',
     gradingSystems: ['Fazekas (Chất trắng)', 'MTA / Scheltens', 'Koedam', 'DWI/ADC'],
     checklistItems: [
-      'Thuật ngữ MRI chuẩn: giảm/đồng/tăng tín hiệu trên từng chuỗi xung cụ thể (T1W, T2W, FLAIR, DWI/ADC, SWI/T2*); không dùng từ "tỷ trọng" của CT hay "giảm âm" của siêu âm.',
+      'Thuật ngữ MRI chuẩn: giảm/đồng/tăng tín hiệu trên từng chuỗi xung cụ thể (T1W, T2W, FLAIR, DWI/ADC, SWI/T2*); không dùng từ "tỷ trọng/đậm độ" của CT hay "giảm âm" của siêu âm.',
       'Kiểm tra bắt buộc chuỗi xung DWI/ADC (có hạn chế khuếch tán hay không) và SWI/T2* (vi xuất huyết, lắng đọng hemosiderin).',
       'Đánh giá thoái hóa chất trắng theo thang điểm Fazekas (0-3) và teo hồi hải mã MTA nếu bệnh nhân lớn tuổi/sa sút trí tuệ.',
       'Nếu có tiêm thuốc đối quang từ (Gadolinium): mô tả tính chất ngấm thuốc (đồng nhất, viền, nốt, màng não).',

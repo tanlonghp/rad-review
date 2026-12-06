@@ -32,6 +32,7 @@
   --accent-primary: #0284c7;
   --accent-primary-hover: #0369a1;
   --accent-soft: rgba(2, 132, 199, 0.1);
+  --accent-border: rgba(2, 132, 199, 0.25);
   --accent-text: #0369a1;
 
   --sev-high: #dc2626;
@@ -62,47 +63,48 @@
 }
 
 [data-theme="dark"] {
-  /* Dark Mode (Reading Room Optimized) */
-  --bg-app: #090d14;
-  --bg-surface: #0f1623;
-  --bg-elevated: #161f30;
-  --bg-input: #0b111c;
-  --bg-hover: #1c283d;
+  /* Dark Mode (iOS / macOS Neutral Gray — Low-glare, Easy on Eyes) */
+  --bg-app: #1c1c1e;
+  --bg-surface: #252528;
+  --bg-elevated: #2e2e32;
+  --bg-input: #202023;
+  --bg-hover: #3a3a3f;
 
-  --border-subtle: #1f2b3f;
-  --border-strong: #2d3e59;
-  --border-focus: #38bdf8;
+  --border-subtle: #38383d;
+  --border-strong: #4a4a50;
+  --border-focus: #5aa9ff;
 
-  --text-primary: #e5edf7;
-  --text-secondary: #9fb0c7;
-  --text-muted: #6c7f99;
+  --text-primary: #e8e8ed;
+  --text-secondary: #aeaeb2;
+  --text-muted: #8e8e93;
 
-  --accent-primary: #0ea5e9;
-  --accent-primary-hover: #38bdf8;
-  --accent-soft: rgba(14, 165, 233, 0.14);
-  --accent-text: #7dd3fc;
+  --accent-primary: #0071e3;
+  --accent-primary-hover: #0a84ff;
+  --accent-soft: rgba(10, 132, 255, 0.16);
+  --accent-border: rgba(100, 181, 255, 0.28);
+  --accent-text: #6eb7ff;
 
-  --sev-high: #f87171;
-  --sev-high-bg: rgba(239, 68, 68, 0.14);
-  --sev-high-border: rgba(248, 113, 113, 0.45);
-  --sev-high-solid: rgba(239, 68, 68, 0.42);
+  --sev-high: #ff6961;
+  --sev-high-bg: rgba(255, 69, 58, 0.14);
+  --sev-high-border: rgba(255, 105, 97, 0.38);
+  --sev-high-solid: rgba(255, 69, 58, 0.36);
 
-  --sev-medium: #fbbf24;
-  --sev-medium-bg: rgba(245, 158, 11, 0.14);
-  --sev-medium-border: rgba(251, 191, 36, 0.45);
-  --sev-medium-solid: rgba(245, 158, 11, 0.36);
+  --sev-medium: #ffb340;
+  --sev-medium-bg: rgba(255, 159, 10, 0.14);
+  --sev-medium-border: rgba(255, 179, 64, 0.38);
+  --sev-medium-solid: rgba(255, 159, 10, 0.32);
 
-  --sev-info: #38bdf8;
-  --sev-info-bg: rgba(56, 189, 248, 0.13);
-  --sev-info-border: rgba(56, 189, 248, 0.4);
-  --sev-info-solid: rgba(56, 189, 248, 0.34);
+  --sev-info: #64d2ff;
+  --sev-info-bg: rgba(100, 210, 255, 0.13);
+  --sev-info-border: rgba(100, 210, 255, 0.34);
+  --sev-info-solid: rgba(100, 210, 255, 0.3);
 
-  --success: #34d399;
-  --success-bg: rgba(16, 185, 129, 0.14);
-  --success-border: rgba(52, 211, 153, 0.36);
+  --success: #32d74b;
+  --success-bg: rgba(48, 209, 88, 0.14);
+  --success-border: rgba(50, 215, 75, 0.34);
 
-  --shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.3);
-  --shadow-lg: 0 20px 50px rgba(0, 0, 0, 0.55);
+  --shadow-sm: 0 1px 4px rgba(0, 0, 0, 0.26);
+  --shadow-lg: 0 20px 50px rgba(0, 0, 0, 0.48);
 }
 
 /* Reset & Base */
@@ -231,6 +233,11 @@ kbd.kbd-light {
   box-shadow: 0 2px 10px rgba(14, 165, 233, 0.32);
 }
 
+[data-theme="dark"] .brand-logo {
+  background: linear-gradient(135deg, #0a84ff, #5ac8fa);
+  box-shadow: 0 2px 8px rgba(10, 132, 255, 0.28);
+}
+
 .brand-text {
   display: flex;
   flex-direction: column;
@@ -321,7 +328,7 @@ kbd.kbd-light {
 }
 
 [data-theme="dark"] .mode-btn.active {
-  background: var(--bg-elevated);
+  background: var(--bg-hover);
 }
 
 .mode-dot {
@@ -415,11 +422,11 @@ kbd.kbd-light {
 .btn-pill {
   background: var(--accent-soft);
   color: var(--accent-text);
-  border-color: rgba(56, 189, 248, 0.25);
+  border-color: var(--accent-border);
   border-radius: 99px;
 }
 .btn-pill:hover:not(:disabled) {
-  background: rgba(14, 165, 233, 0.22);
+  background: rgba(10, 132, 255, 0.24);
 }
 
 .btn-sm {
@@ -791,7 +798,7 @@ kbd.kbd-light {
 }
 
 [data-theme="dark"] .editor-textarea::selection {
-  background: rgba(14, 165, 233, 0.38);
+  background: rgba(10, 132, 255, 0.34);
 }
 
 .editor-textarea::placeholder {
@@ -811,20 +818,15 @@ kbd.kbd-light {
   flex-shrink: 0;
 }
 
-.footer-meta {
-  display: flex;
+.history-controls {
+  display: inline-flex;
   align-items: center;
-  gap: 10px;
-  min-width: 0;
+  gap: 6px;
+  flex-shrink: 0;
 }
 
-.abbr-feedback {
-  font-size: 11.5px;
-  color: var(--success);
-  font-weight: 500;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.history-controls .btn:disabled {
+  opacity: 0.42;
 }
 
 .footer-actions {
@@ -891,7 +893,7 @@ kbd.kbd-light {
 
 .cost-chip.session-chip {
   color: var(--accent-text);
-  border-color: rgba(56, 189, 248, 0.24);
+  border-color: var(--accent-border);
 }
 
 .review-body {
@@ -1410,7 +1412,7 @@ kbd.kbd-light {
 }
 
 [data-theme="dark"] .modal-overlay {
-  background: rgba(5, 8, 15, 0.72);
+  background: rgba(0, 0, 0, 0.56);
 }
 
 .modal-dialog {

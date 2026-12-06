@@ -69,11 +69,16 @@ const state = {
     terminology: [],
     missing: []
   },
-  undoStack: [],
+  history: {
+    stack: [],
+    index: -1,
+    timer: null,
+    isComposing: false,
+    maxEntries: 100
+  },
   isReviewing: false,
   abortController: null,
-  saveTimer: null,
-  abbrFeedbackTimer: null
+  saveTimer: null
 };
 
 function createEmptyDraft(templateId = 'ct_abdomen') {
@@ -107,7 +112,7 @@ function cacheDom() {
     'clinicalContext', 'btnLoadSample', 'btnHoldCase', 'btnClearEditor',
     'saveStatus',
     'findingsInput', 'impressionInput',
-    'btnCopyDraft', 'wordCountMeta', 'abbrFeedback', 'btnUndoApply', 'btnReviewAI',
+    'btnCopyDraft', 'btnUndo', 'btnRedo', 'btnReviewAI',
     'reviewStatusPill', 'lastTokenText', 'sessionCostText', 'reviewBody',
     'reviewEmptyState', 'btnEmptyOpenSettings', 'btnRunDemoReview',
     'reviewLoadingState', 'loadingTitle', 'loadingSubtitle',
@@ -452,8 +457,219 @@ function updateChecklistBadge() {
 }
 
 // ============================================================================
-// EDITOR SYNC & METRICS
+// EDITOR SYNC & UNDO / REDO HISTORY
 // ============================================================================
+const HISTORY_COMMIT_DELAY_MS = 450;
+
+function getFieldElement(fieldKey) {
+  if (fieldKey === 'clinicalContext') return dom.clinicalContext;
+  if (fieldKey === 'impression') return dom.impressionInput;
+  if (fieldKey === 'findings') return dom.findingsInput;
+  return null;
+}
+
+function getActiveEditorFieldKey() {
+  const el = document.activeElement;
+  if (el === dom.clinicalContext) return 'clinicalContext';
+  if (el === dom.findingsInput) return 'findings';
+  if (el === dom.impressionInput) return 'impression';
+  return null;
+}
+
+function captureHistorySnapshot(preferredField = null) {
+  const activeField = preferredField || getActiveEditorFieldKey();
+  const activeEl = getFieldElement(activeField);
+  const hasSelection = activeEl && typeof activeEl.selectionStart === 'number';
+  return {
+    clinicalContext: state.draft.clinicalContext || '',
+    findings: state.draft.findings || '',
+    impression: state.draft.impression || '',
+    appliedIssueIds: Array.isArray(state.draft.appliedIssueIds) ? [...state.draft.appliedIssueIds] : [],
+    activeField,
+    selectionStart: hasSelection ? activeEl.selectionStart : null,
+    selectionEnd: hasSelection ? activeEl.selectionEnd : null
+  };
+}
+
+function areSnapshotsContentEqual(a, b) {
+  if (!a || !b) return false;
+  if (
+    a.clinicalContext !== b.clinicalContext ||
+    a.findings !== b.findings ||
+    a.impression !== b.impression
+  ) {
+    return false;
+  }
+  const aIds = a.appliedIssueIds || [];
+  const bIds = b.appliedIssueIds || [];
+  if (aIds.length !== bIds.length) return false;
+  for (let i = 0; i < aIds.length; i += 1) {
+    if (aIds[i] !== bIds[i]) return false;
+  }
+  return true;
+}
+
+function hasUncommittedHistoryChanges() {
+  const currentEntry = state.history.stack[state.history.index];
+  if (!currentEntry) return false;
+  return !areSnapshotsContentEqual(currentEntry, {
+    clinicalContext: state.draft.clinicalContext || '',
+    findings: state.draft.findings || '',
+    impression: state.draft.impression || '',
+    appliedIssueIds: Array.isArray(state.draft.appliedIssueIds) ? state.draft.appliedIssueIds : []
+  });
+}
+
+function canUndo() {
+  return state.history.index > 0 || hasUncommittedHistoryChanges();
+}
+
+function canRedo() {
+  return state.history.index >= 0 && state.history.index < state.history.stack.length - 1;
+}
+
+function updateHistoryButtons() {
+  if (dom.btnUndo) dom.btnUndo.disabled = !canUndo();
+  if (dom.btnRedo) dom.btnRedo.disabled = !canRedo();
+}
+
+function cancelPendingHistoryCommit() {
+  if (state.history.timer) {
+    clearTimeout(state.history.timer);
+    state.history.timer = null;
+  }
+}
+
+function resetHistory(preferredField = null) {
+  cancelPendingHistoryCommit();
+  state.history.stack = [captureHistorySnapshot(preferredField)];
+  state.history.index = 0;
+  updateHistoryButtons();
+}
+
+function clearAppliedIssuesInHistory() {
+  for (const entry of state.history.stack) {
+    entry.appliedIssueIds = [];
+  }
+  updateHistoryButtons();
+}
+
+function commitHistoryNow(preferredField = null) {
+  cancelPendingHistoryCommit();
+  const snap = captureHistorySnapshot(preferredField);
+  const current = state.history.stack[state.history.index];
+
+  if (current && areSnapshotsContentEqual(current, snap)) {
+    updateHistoryButtons();
+    return false;
+  }
+
+  if (state.history.index < state.history.stack.length - 1) {
+    state.history.stack = state.history.stack.slice(0, state.history.index + 1);
+  }
+
+  state.history.stack.push(snap);
+  if (state.history.stack.length > state.history.maxEntries) {
+    state.history.stack.shift();
+  }
+  state.history.index = state.history.stack.length - 1;
+  updateHistoryButtons();
+  return true;
+}
+
+function scheduleHistoryCommit(fieldKey = null) {
+  if (state.history.index < state.history.stack.length - 1) {
+    state.history.stack = state.history.stack.slice(0, state.history.index + 1);
+  }
+  updateHistoryButtons();
+  cancelPendingHistoryCommit();
+  state.history.timer = setTimeout(() => {
+    state.history.timer = null;
+    commitHistoryNow(fieldKey);
+  }, HISTORY_COMMIT_DELAY_MS);
+}
+
+function restoreHistorySnapshot(targetSnapshot, previousSnapshot) {
+  state.draft.clinicalContext = targetSnapshot.clinicalContext;
+  state.draft.findings = targetSnapshot.findings;
+  state.draft.impression = targetSnapshot.impression;
+  state.draft.appliedIssueIds = Array.isArray(targetSnapshot.appliedIssueIds)
+    ? [...targetSnapshot.appliedIssueIds]
+    : [];
+
+  dom.clinicalContext.value = state.draft.clinicalContext;
+  dom.findingsInput.value = state.draft.findings;
+  dom.impressionInput.value = state.draft.impression;
+
+  updateResolvedIssueCards();
+  syncAppliedIssueCardsUI();
+  updateIssueCounts();
+  updateHistoryButtons();
+  saveDraftNow();
+
+  let focusField = null;
+  if (previousSnapshot) {
+    if (previousSnapshot.findings !== targetSnapshot.findings) {
+      focusField = 'findings';
+    } else if (previousSnapshot.impression !== targetSnapshot.impression) {
+      focusField = 'impression';
+    } else if (previousSnapshot.clinicalContext !== targetSnapshot.clinicalContext) {
+      focusField = 'clinicalContext';
+    }
+  }
+  if (!focusField) {
+    focusField = targetSnapshot.activeField;
+  }
+
+  const targetEl = getFieldElement(focusField);
+  if (targetEl) {
+    targetEl.focus({ preventScroll: false });
+    if (
+      focusField === targetSnapshot.activeField &&
+      typeof targetSnapshot.selectionStart === 'number' &&
+      typeof targetSnapshot.selectionEnd === 'number'
+    ) {
+      const maxLen = targetEl.value.length;
+      const start = Math.max(0, Math.min(targetSnapshot.selectionStart, maxLen));
+      const end = Math.max(0, Math.min(targetSnapshot.selectionEnd, maxLen));
+      targetEl.setSelectionRange(start, end);
+    }
+  }
+}
+
+function performUndo() {
+  if (hasUncommittedHistoryChanges()) {
+    commitHistoryNow();
+  } else {
+    cancelPendingHistoryCommit();
+  }
+
+  if (state.history.index <= 0) {
+    updateHistoryButtons();
+    return false;
+  }
+
+  const previousSnapshot = state.history.stack[state.history.index];
+  state.history.index -= 1;
+  const targetSnapshot = state.history.stack[state.history.index];
+  restoreHistorySnapshot(targetSnapshot, previousSnapshot);
+  return true;
+}
+
+function performRedo() {
+  cancelPendingHistoryCommit();
+  if (!canRedo()) {
+    updateHistoryButtons();
+    return false;
+  }
+
+  const previousSnapshot = state.history.stack[state.history.index];
+  state.history.index += 1;
+  const targetSnapshot = state.history.stack[state.history.index];
+  restoreHistorySnapshot(targetSnapshot, previousSnapshot);
+  return true;
+}
+
 function syncDraftToInputs() {
   dom.templateSelect.value = state.draft.templateId || 'ct_abdomen';
   dom.clinicalContext.value = state.draft.clinicalContext || '';
@@ -461,30 +677,12 @@ function syncDraftToInputs() {
   dom.impressionInput.value = state.draft.impression || '';
 
   updateChecklistBadge();
-  updateEditorMetrics();
 
   if (state.draft.aiResult) {
     renderReviewResults(state.draft.aiResult, state.draft.lastUsage, state.draft.isDemo);
   } else {
     resetReviewPanelToEmpty();
   }
-}
-
-function updateEditorMetrics() {
-  const fText = dom.findingsInput.value || '';
-  const iText = dom.impressionInput.value || '';
-  const combined = `${fText} ${iText}`.trim();
-  const words = combined ? combined.split(/\s+/).length : 0;
-  const chars = fText.length + iText.length;
-  dom.wordCountMeta.textContent = `${words} từ • ${chars} ký tự`;
-}
-
-function showAbbrFeedback(key, value) {
-  dom.abbrFeedback.textContent = `Đã bung: ${key} → ${value}`;
-  if (state.abbrFeedbackTimer) clearTimeout(state.abbrFeedbackTimer);
-  state.abbrFeedbackTimer = setTimeout(() => {
-    dom.abbrFeedback.textContent = '';
-  }, 2200);
 }
 
 // ============================================================================
@@ -533,9 +731,9 @@ function holdCurrentCaseAndStartNew() {
   }
 
   state.draft = createEmptyDraft(state.draft.templateId);
-  clearUndoStack();
   saveDraftNow();
   syncDraftToInputs();
+  resetHistory('clinicalContext');
   dom.clinicalContext.focus();
 }
 
@@ -558,12 +756,11 @@ function switchToQueuedCase(caseId) {
     dismissedIssueIds: Array.isArray(targetCase.dismissedIssueIds) ? targetCase.dismissedIssueIds : [],
     appliedIssueIds: Array.isArray(targetCase.appliedIssueIds) ? targetCase.appliedIssueIds : []
   };
-  clearUndoStack();
-
   saveQueue();
   saveDraftNow();
   renderQueue();
   syncDraftToInputs();
+  resetHistory();
   showToast('Đã chuyển sang ca từ Hàng đợi.');
 }
 
@@ -676,6 +873,7 @@ async function runAIReview() {
     state.draft.isDemo = false;
     state.draft.dismissedIssueIds = [];
     state.draft.appliedIssueIds = [];
+    clearAppliedIssuesInHistory();
     saveDraftNow();
 
     renderReviewResults(result, usage, false);
@@ -721,6 +919,7 @@ function runDemoSimulation() {
   state.draft.isDemo = true;
   state.draft.dismissedIssueIds = [];
   state.draft.appliedIssueIds = [];
+  clearAppliedIssuesInHistory();
   saveDraftNow();
 
   dom.reviewErrorState.classList.add('hidden');
@@ -774,23 +973,6 @@ function getApplicableEdit(issue) {
     action = 'append';
   }
   return { action, targetSection, text };
-}
-
-function pushUndoSnapshot() {
-  state.undoStack.push({
-    findings: state.draft.findings,
-    impression: state.draft.impression,
-    appliedIssueIds: Array.isArray(state.draft.appliedIssueIds) ? [...state.draft.appliedIssueIds] : []
-  });
-  if (state.undoStack.length > 30) {
-    state.undoStack.shift();
-  }
-  dom.btnUndoApply.classList.remove('hidden');
-}
-
-function clearUndoStack() {
-  state.undoStack = [];
-  dom.btnUndoApply.classList.add('hidden');
 }
 
 function syncAppliedIssueCardsUI() {
@@ -857,7 +1039,7 @@ function applyIssueSuggestion(issue) {
     }
   }
 
-  pushUndoSnapshot();
+  commitHistoryNow();
 
   state.draft[fieldKey] = nextText;
   textarea.value = nextText;
@@ -866,7 +1048,6 @@ function applyIssueSuggestion(issue) {
   appliedSet.add(issue.id);
   state.draft.appliedIssueIds = Array.from(appliedSet);
 
-  updateEditorMetrics();
   updateResolvedIssueCards();
   syncAppliedIssueCardsUI();
   updateIssueCounts();
@@ -875,6 +1056,8 @@ function applyIssueSuggestion(issue) {
   if (window.innerWidth > 960) {
     selectRangeInTextarea(textarea, highlightStart, highlightEnd);
   }
+
+  commitHistoryNow(fieldKey);
 
   const sectionName = fieldKey === 'impression' ? 'Kết luận' : 'Mô tả';
   showToast(`Đã áp dụng gợi ý vào phần ${sectionName}.`);
@@ -1146,6 +1329,8 @@ function applySelectedTemplate() {
     if (!ok) return;
   }
 
+  commitHistoryNow();
+
   state.draft.templateId = tpl.id;
   state.draft.clinicalContext = tpl.defaultContext;
   state.draft.findings = tpl.findings;
@@ -1155,14 +1340,16 @@ function applySelectedTemplate() {
   state.draft.isDemo = false;
   state.draft.dismissedIssueIds = [];
   state.draft.appliedIssueIds = [];
-  clearUndoStack();
 
   saveDraftNow();
   syncDraftToInputs();
+  commitHistoryNow('findings');
   showToast(`Đã nạp mẫu ${tpl.name}.`);
 }
 
 function loadSampleErrorCase(silent = false) {
+  commitHistoryNow();
+
   state.draft.templateId = SAMPLE_ERROR_CASE.templateId;
   state.draft.clinicalContext = SAMPLE_ERROR_CASE.clinicalContext;
   state.draft.findings = SAMPLE_ERROR_CASE.findings;
@@ -1172,10 +1359,10 @@ function loadSampleErrorCase(silent = false) {
   state.draft.isDemo = false;
   state.draft.dismissedIssueIds = [];
   state.draft.appliedIssueIds = [];
-  clearUndoStack();
 
   saveDraftNow();
   syncDraftToInputs();
+  commitHistoryNow('findings');
 
   if (window.innerWidth <= 960) {
     setMobilePane('editor');
@@ -1193,43 +1380,22 @@ function applyRevisedReportToDraft() {
     return;
   }
 
-  // Lưu bản sao để cho phép hoàn tác
-  pushUndoSnapshot();
+  // Lưu trạng thái trước khi áp dụng để cho phép hoàn tác / làm lại
+  commitHistoryNow();
 
   state.draft.findings = revised.findings || state.draft.findings;
   state.draft.impression = revised.impression || state.draft.impression;
 
   dom.findingsInput.value = state.draft.findings;
   dom.impressionInput.value = state.draft.impression;
-  updateEditorMetrics();
   updateResolvedIssueCards();
   saveDraftNow();
+  commitHistoryNow('findings');
 
   if (window.innerWidth <= 960) {
     setMobilePane('editor');
   }
   showToast('Đã áp dụng bản đề xuất vào trình soạn thảo. Kiểm tra các mục [cần bổ sung ...] nếu có!');
-}
-
-function undoApplyRevised() {
-  if (!state.undoStack.length) return;
-  const snapshot = state.undoStack.pop();
-  state.draft.findings = snapshot.findings;
-  state.draft.impression = snapshot.impression;
-  state.draft.appliedIssueIds = Array.isArray(snapshot.appliedIssueIds) ? snapshot.appliedIssueIds : [];
-
-  if (state.undoStack.length === 0) {
-    dom.btnUndoApply.classList.add('hidden');
-  }
-
-  dom.findingsInput.value = state.draft.findings;
-  dom.impressionInput.value = state.draft.impression;
-  updateEditorMetrics();
-  updateResolvedIssueCards();
-  syncAppliedIssueCardsUI();
-  updateIssueCounts();
-  saveDraftNow();
-  showToast('Đã hoàn tác chỉnh sửa trước đó.');
 }
 
 async function copyRevisedForRIS() {
@@ -1465,48 +1631,100 @@ function bindEvents() {
     tab.addEventListener('click', () => setMobilePane(tab.dataset.mobilePane));
   });
 
-  // Editor inputs & auto-save
-  dom.clinicalContext.addEventListener('input', () => {
-    state.draft.clinicalContext = dom.clinicalContext.value;
-    scheduleSaveDraft();
-  });
+  // Editor inputs, undo/redo history & auto-save
+  const DISCRETE_INPUT_TYPES = new Set([
+    'insertFromPaste',
+    'deleteByCut',
+    'insertFromDrop',
+    'deleteByDrag',
+    'insertLineBreak',
+    'insertParagraph'
+  ]);
 
-  const bindTextareaBehavior = (textarea, fieldKey) => {
-    textarea.addEventListener('input', () => {
-      state.draft[fieldKey] = textarea.value;
-      updateEditorMetrics();
-      updateResolvedIssueCards();
-      scheduleSaveDraft();
+  const bindEditableField = (el, fieldKey, { isTextarea = false } = {}) => {
+    el.addEventListener('compositionstart', () => {
+      state.history.isComposing = true;
     });
 
-    // Bung phím gõ tắt khi nhấn Space hoặc Tab
-    textarea.addEventListener('keydown', (e) => {
-      if (e.key === ' ' || e.key === 'Tab') {
-        const res = tryExpandAbbreviation(textarea, e.key, state.abbreviations);
-        if (res.expanded) {
-          e.preventDefault();
-          showAbbrFeedback(res.key, res.value);
-        }
+    el.addEventListener('compositionend', () => {
+      state.history.isComposing = false;
+      state.draft[fieldKey] = el.value;
+      if (isTextarea) updateResolvedIssueCards();
+      scheduleSaveDraft();
+      scheduleHistoryCommit(fieldKey);
+    });
+
+    el.addEventListener('beforeinput', (e) => {
+      if (e.inputType === 'historyUndo') {
+        e.preventDefault();
+        performUndo();
+        return;
+      }
+      if (e.inputType === 'historyRedo') {
+        e.preventDefault();
+        performRedo();
+        return;
+      }
+      if (DISCRETE_INPUT_TYPES.has(e.inputType)) {
+        commitHistoryNow(fieldKey);
       }
     });
+
+    el.addEventListener('input', (e) => {
+      state.draft[fieldKey] = el.value;
+      if (isTextarea) updateResolvedIssueCards();
+      scheduleSaveDraft();
+
+      if (e.isComposing || state.history.isComposing) return;
+
+      if (DISCRETE_INPUT_TYPES.has(e.inputType)) {
+        commitHistoryNow(fieldKey);
+      } else {
+        scheduleHistoryCommit(fieldKey);
+      }
+    });
+
+    el.addEventListener('blur', () => {
+      if (!state.history.isComposing) {
+        commitHistoryNow(fieldKey);
+      }
+    });
+
+    if (isTextarea) {
+      // Bung phím gõ tắt khi nhấn Space hoặc Tab
+      el.addEventListener('keydown', (e) => {
+        if (e.key === ' ' || e.key === 'Tab') {
+          const res = tryExpandAbbreviation(el, e.key, state.abbreviations, () => {
+            commitHistoryNow(fieldKey);
+          });
+          if (res.expanded) {
+            e.preventDefault();
+            commitHistoryNow(fieldKey);
+          }
+        }
+      });
+    }
   };
 
-  bindTextareaBehavior(dom.findingsInput, 'findings');
-  bindTextareaBehavior(dom.impressionInput, 'impression');
+  bindEditableField(dom.clinicalContext, 'clinicalContext');
+  bindEditableField(dom.findingsInput, 'findings', { isTextarea: true });
+  bindEditableField(dom.impressionInput, 'impression', { isTextarea: true });
 
   // Editor toolbar buttons
   dom.btnLoadSample.addEventListener('click', () => loadSampleErrorCase(false));
   dom.btnClearEditor.addEventListener('click', () => {
     if (!isDraftNonEmpty(state.draft)) return;
     if (!window.confirm('Xóa trắng nội dung ca hiện tại?')) return;
+    commitHistoryNow();
     state.draft = createEmptyDraft(state.draft.templateId);
-    clearUndoStack();
     saveDraftNow();
     syncDraftToInputs();
+    commitHistoryNow('findings');
   });
 
   dom.btnCopyDraft.addEventListener('click', copyCurrentDraft);
-  dom.btnUndoApply.addEventListener('click', undoApplyRevised);
+  dom.btnUndo.addEventListener('click', performUndo);
+  dom.btnRedo.addEventListener('click', performRedo);
   dom.btnReviewAI.addEventListener('click', runAIReview);
 
   // Right pane action buttons
@@ -1606,8 +1824,28 @@ function bindEvents() {
 
     if (modalOpen) return;
 
+    const isMod = (e.ctrlKey || e.metaKey) && !e.altKey;
+    const keyLower = (e.key || '').toLowerCase();
+
+    // Ctrl+Z / Cmd+Z -> Hoàn tác; Ctrl+Shift+Z / Cmd+Shift+Z / Ctrl+Y / Cmd+Y -> Làm lại
+    if (isMod && !e.isComposing && keyLower === 'z') {
+      e.preventDefault();
+      if (e.shiftKey) {
+        performRedo();
+      } else {
+        performUndo();
+      }
+      return;
+    }
+
+    if (isMod && !e.isComposing && !e.shiftKey && keyLower === 'y') {
+      e.preventDefault();
+      performRedo();
+      return;
+    }
+
     // Ctrl + Enter (hoặc Cmd + Enter trên macOS) -> Gửi duyệt AI
-    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+    if (isMod && e.key === 'Enter') {
       e.preventDefault();
       runAIReview();
     }
@@ -1626,6 +1864,7 @@ function init() {
   renderQueue();
   updateStatsBar(state.draft.lastUsage);
   syncDraftToInputs();
+  resetHistory();
   bindEvents();
 }
 

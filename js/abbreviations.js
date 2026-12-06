@@ -64,7 +64,7 @@ export function resetAbbreviations() {
  * Thử bung phím tắt ngay trước con trỏ khi người dùng nhấn Space hoặc Tab.
  * Trả về { expanded: boolean, key?: string, value?: string }
  */
-export function tryExpandAbbreviation(textarea, triggerKey, abbrMap) {
+export function tryExpandAbbreviation(textarea, triggerKey, abbrMap, onBeforeExpand) {
   if (!textarea || !abbrMap) return { expanded: false };
   if (triggerKey !== ' ' && triggerKey !== 'Tab') return { expanded: false };
 
@@ -106,6 +106,10 @@ export function tryExpandAbbreviation(textarea, triggerKey, abbrMap) {
   // để bác sĩ gõ số đo trực tiếp ("#18 mm") hoặc nhấn Space ("# 18 mm") mà không ghi đè mất '#'.
   const trailingSpace = triggerKey === ' ' && !endsWithHash ? ' ' : '';
   const finalInsert = replacement + trailingSpace;
+
+  if (typeof onBeforeExpand === 'function') {
+    onBeforeExpand();
+  }
 
   const savedScrollTop = textarea.scrollTop;
   textarea.setRangeText(finalInsert, wordStart, cursorPos, 'end');
