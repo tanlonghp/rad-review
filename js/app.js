@@ -11,6 +11,7 @@ import {
   REPORT_TEMPLATES,
   SAMPLE_ERROR_CASE,
   DEMO_REVIEW_RESULT,
+  DEMO_REVIEW_RESULT_SENIOR,
   getTemplateById
 } from './templates.js';
 
@@ -25,8 +26,11 @@ import {
 import {
   GEMINI_MODELS,
   DEFAULT_GEMINI_MODEL,
+  REVIEW_ROLES,
+  DEFAULT_REVIEW_ROLE,
   MODEL_CATALOG,
   resolveGeminiModel,
+  resolveReviewRole,
   reviewRadiologyReport,
   formatVnd
 } from './api.js';
@@ -47,7 +51,8 @@ const DEFAULT_SETTINGS = {
   settingsVersion: SETTINGS_SCHEMA_VERSION,
   theme: 'light',
   provider: 'gemini', // 'gemini' | 'deepseek'
-  geminiModel: DEFAULT_GEMINI_MODEL, // 'gemini-4-hydrogen' | 'gemini-3.8-flash'
+  geminiModel: DEFAULT_GEMINI_MODEL, // 'gemini-4-hydrogen' | 'gemini-3.8-flash' | 'gemini-3.5-flash-lite'
+  reviewRole: DEFAULT_REVIEW_ROLE, // 'junior' | 'senior'
   geminiApiKey: '',
   deepseekApiKey: '',
   usdToVnd: 25500,
@@ -91,6 +96,7 @@ function createEmptyDraft(templateId = 'ct_abdomen') {
     updatedAt: Date.now(),
     aiResult: null,
     lastUsage: null,
+    reviewRole: null,
     isDemo: false,
     dismissedIssueIds: [],
     appliedIssueIds: []
@@ -105,7 +111,8 @@ const dom = {};
 function cacheDom() {
   const ids = [
     'templateSelect', 'btnApplyTemplate', 'btnViewChecklist', 'checklistBadgeText',
-    'geminiModeGroup', 'btnModeHydrogen', 'btnModeFlash', 'deepseekActiveBadge',
+    'roleSwitcherGroup', 'btnRoleJunior', 'btnRoleSenior',
+    'geminiModeGroup', 'btnModeHydrogen', 'btnModeFlash', 'btnModeFlashLite', 'deepseekActiveBadge',
     'btnToggleQueue', 'queueCountBadge', 'btnThemeToggle', 'btnOpenSettings',
     'queueBar', 'btnHoldAndNew', 'btnCloseQueue', 'queueList',
     'mobileIssueBadge',
@@ -119,8 +126,8 @@ function cacheDom() {
     'reviewErrorState', 'reviewErrorMessage', 'btnDismissError', 'btnErrorOpenSettings', 'btnErrorRunDemo',
     'reviewResults', 'reviewSummaryBanner',
     'countLogic', 'listLogic',
-    'countTerminology', 'listTerminology',
-    'countMissing', 'listMissing',
+    'titleCardTerminology', 'countTerminology', 'listTerminology',
+    'titleCardMissing', 'countMissing', 'listMissing',
     'btnCopyRIS', 'btnApplyRevised', 'revisedFindings', 'revisedImpression',
     'settingsModal', 'btnCloseSettings', 'btnSaveSettings',
     'geminiModelSelect', 'geminiApiKey', 'deepseekApiKey', 'usdToVndRate', 'settingsSessionSummary', 'btnResetStats',
@@ -138,6 +145,7 @@ function cacheDom() {
   dom.settingsTabs = document.querySelectorAll('.modal-tab');
   dom.settingsPanels = document.querySelectorAll('.settings-panel');
   dom.providerRadios = document.querySelectorAll('input[name="aiProvider"]');
+  dom.reviewRoleRadios = document.querySelectorAll('input[name="reviewRole"]');
 }
 
 // ============================================================================
@@ -265,7 +273,8 @@ function loadPersistedState() {
           ...parsed,
           settingsVersion: SETTINGS_SCHEMA_VERSION,
           theme: isLegacy ? 'light' : (parsed.theme === 'dark' ? 'dark' : 'light'),
-          geminiModel: isLegacy ? DEFAULT_GEMINI_MODEL : resolveGeminiModel(parsed.geminiModel)
+          geminiModel: isLegacy ? DEFAULT_GEMINI_MODEL : resolveGeminiModel(parsed.geminiModel),
+          reviewRole: resolveReviewRole(parsed.reviewRole)
         };
         delete state.settings.geminiMode;
         if (isLegacy) {
@@ -437,8 +446,37 @@ function renderProviderControls() {
   const activeModel = resolveGeminiModel(state.settings.geminiModel);
   dom.btnModeHydrogen.classList.toggle('active', activeModel === GEMINI_MODELS.HYDROGEN);
   dom.btnModeFlash.classList.toggle('active', activeModel === GEMINI_MODELS.FLASH);
+  dom.btnModeFlashLite.classList.toggle('active', activeModel === GEMINI_MODELS.FLASH_LITE);
   if (dom.geminiModelSelect) {
     dom.geminiModelSelect.value = activeModel;
+  }
+}
+
+function renderReviewRoleControls() {
+  const role = resolveReviewRole(state.settings.reviewRole);
+  const isSenior = role === REVIEW_ROLES.SENIOR;
+  dom.btnRoleJunior.classList.toggle('active', !isSenior);
+  dom.btnRoleSenior.classList.toggle('active', isSenior);
+  dom.reviewRoleRadios.forEach((radio) => {
+    radio.checked = radio.value === role;
+  });
+  updateChecklistBadge();
+  if (!state.draft.aiResult) {
+    syncReviewCardTitles(role);
+  }
+}
+
+function syncReviewCardTitles(role) {
+  const isSenior = resolveReviewRole(role) === REVIEW_ROLES.SENIOR;
+  if (dom.titleCardTerminology) {
+    dom.titleCardTerminology.textContent = isSenior
+      ? '2. Chính tả, Thuật ngữ & Quy cách'
+      : '2. Thuật ngữ & Gợi ý phân độ';
+  }
+  if (dom.titleCardMissing) {
+    dom.titleCardMissing.textContent = isSenior
+      ? '3. Bố cục & Quy cách đánh số'
+      : '3. Chi tiết chuyên môn còn thiếu';
   }
 }
 
@@ -452,8 +490,12 @@ function populateTemplateSelect() {
 
 function updateChecklistBadge() {
   const tpl = getTemplateById(state.draft.templateId);
+  const isSenior = resolveReviewRole(state.settings.reviewRole) === REVIEW_ROLES.SENIOR;
   dom.checklistBadgeText.textContent = `Checklist: ${tpl.modalityBadge}`;
-  dom.btnViewChecklist.title = `Xem checklist & phân độ (${tpl.gradingSystems.join(', ')})`;
+  dom.btnViewChecklist.classList.toggle('is-inactive', isSenior);
+  dom.btnViewChecklist.title = isSenior
+    ? `Checklist chuyên khoa (${tpl.gradingSystems.join(', ')}) — chỉ gửi kèm AI ở chế độ Junior`
+    : `Xem checklist & phân độ sẽ gửi kèm AI ở chế độ Junior (${tpl.gradingSystems.join(', ')})`;
 }
 
 // ============================================================================
@@ -679,7 +721,12 @@ function syncDraftToInputs() {
   updateChecklistBadge();
 
   if (state.draft.aiResult) {
-    renderReviewResults(state.draft.aiResult, state.draft.lastUsage, state.draft.isDemo);
+    renderReviewResults(
+      state.draft.aiResult,
+      state.draft.lastUsage,
+      state.draft.isDemo,
+      state.draft.reviewRole || state.settings.reviewRole
+    );
   } else {
     resetReviewPanelToEmpty();
   }
@@ -825,15 +872,17 @@ async function runAIReview() {
 
   const isDeepSeek = state.settings.provider === 'deepseek';
   const activeGeminiModel = resolveGeminiModel(state.settings.geminiModel);
+  const activeRole = resolveReviewRole(state.settings.reviewRole);
+  const isSenior = activeRole === REVIEW_ROLES.SENIOR;
   const activeModelLabel = isDeepSeek
     ? 'DeepSeek Chat'
     : (MODEL_CATALOG[activeGeminiModel]?.label || activeGeminiModel);
 
   const tpl = getTemplateById(state.draft.templateId);
-  dom.loadingTitle.textContent = `Đang rà soát bằng ${activeModelLabel}...`;
-  dom.loadingSubtitle.textContent = isDeepSeek
-    ? `Áp dụng checklist ${tpl.name} (${tpl.gradingSystems.join(', ')}) • temperature = 0.15`
-    : `Áp dụng checklist ${tpl.name} (${tpl.gradingSystems.join(', ')}) • model ${activeGeminiModel}`;
+  dom.loadingTitle.textContent = `Đang rà soát (${isSenior ? 'Senior' : 'Junior'}) bằng ${activeModelLabel}...`;
+  dom.loadingSubtitle.textContent = isSenior
+    ? `Chế độ Senior • Rà soát nhanh chính tả, bố cục, quy cách đánh số, "đậm độ" & logic (${tpl.modalityBadge})`
+    : `Chế độ Junior • Áp dụng checklist chuyên sâu ${tpl.name} (${tpl.gradingSystems.join(', ')})`;
 
   dom.reviewStatusPill.textContent = 'Đang phân tích...';
   dom.reviewStatusPill.className = 'status-pill loading';
@@ -852,6 +901,7 @@ async function runAIReview() {
     const { result, usage } = await reviewRadiologyReport({
       provider: state.settings.provider,
       geminiModel: activeGeminiModel,
+      reviewRole: activeRole,
       geminiApiKey: state.settings.geminiApiKey,
       deepseekApiKey: state.settings.deepseekApiKey,
       usdToVnd: state.settings.usdToVnd,
@@ -870,14 +920,15 @@ async function runAIReview() {
 
     state.draft.aiResult = result;
     state.draft.lastUsage = usage;
+    state.draft.reviewRole = activeRole;
     state.draft.isDemo = false;
     state.draft.dismissedIssueIds = [];
     state.draft.appliedIssueIds = [];
     clearAppliedIssuesInHistory();
     saveDraftNow();
 
-    renderReviewResults(result, usage, false);
-    showToast('Hoàn tất rà soát AI!');
+    renderReviewResults(result, usage, false, activeRole);
+    showToast(`Hoàn tất rà soát AI (chế độ ${isSenior ? 'Senior' : 'Junior'})!`);
   } catch (err) {
     if (err.name === 'AbortError') return;
     dom.reviewErrorMessage.textContent = err.message || 'Đã xảy ra lỗi khi gọi API.';
@@ -905,17 +956,22 @@ function runDemoSimulation() {
     loadSampleErrorCase(true);
   }
 
+  const activeRole = resolveReviewRole(state.settings.reviewRole);
+  const isSenior = activeRole === REVIEW_ROLES.SENIOR;
+
   const demoUsage = {
     model: 'demo',
-    modelLabel: 'Mô phỏng Demo',
-    inputTokens: 980,
-    outputTokens: 640,
-    totalTokens: 1620,
+    modelLabel: isSenior ? 'Mô phỏng Senior' : 'Mô phỏng Junior',
+    inputTokens: isSenior ? 560 : 980,
+    outputTokens: isSenior ? 390 : 640,
+    totalTokens: isSenior ? 950 : 1620,
     costVnd: 0
   };
 
-  state.draft.aiResult = JSON.parse(JSON.stringify(DEMO_REVIEW_RESULT));
+  const demoSource = isSenior ? DEMO_REVIEW_RESULT_SENIOR : DEMO_REVIEW_RESULT;
+  state.draft.aiResult = JSON.parse(JSON.stringify(demoSource));
   state.draft.lastUsage = demoUsage;
+  state.draft.reviewRole = activeRole;
   state.draft.isDemo = true;
   state.draft.dismissedIssueIds = [];
   state.draft.appliedIssueIds = [];
@@ -923,8 +979,8 @@ function runDemoSimulation() {
   saveDraftNow();
 
   dom.reviewErrorState.classList.add('hidden');
-  renderReviewResults(state.draft.aiResult, demoUsage, true);
-  showToast('Đã tải kết quả mô phỏng! Bấm nút Apply trên từng lỗi để sửa nhanh bản nháp theo gợi ý của AI.');
+  renderReviewResults(state.draft.aiResult, demoUsage, true, activeRole);
+  showToast(`Đã tải kết quả mô phỏng (${isSenior ? 'Senior' : 'Junior'})! Bấm Apply trên từng lỗi để sửa nhanh bản nháp.`);
 
   if (window.innerWidth <= 960) {
     setMobilePane('review');
@@ -1111,8 +1167,11 @@ function updateIssueCounts() {
   dom.mobileIssueBadge.classList.toggle('hidden', totalRemaining === 0);
 }
 
-function renderReviewResults(result, usage, isDemo = false) {
+function renderReviewResults(result, usage, isDemo = false, reviewRole = state.draft.reviewRole || state.settings.reviewRole) {
   setReviewViewState('results');
+  const activeRole = resolveReviewRole(reviewRole);
+  const isSenior = activeRole === REVIEW_ROLES.SENIOR;
+  syncReviewCardTitles(activeRole);
 
   // Gắn ID ổn định cho từng mục lỗi để lưu trạng thái checkbox & liên kết bôi đen
   const withIds = (list, prefix) =>
@@ -1155,8 +1214,20 @@ function renderReviewResults(result, usage, isDemo = false) {
 
   // Render Cards 1, 2, 3
   renderIssueCardList(dom.listLogic, logicItems, 'Không phát hiện lỗi logic hay mâu thuẫn Mô tả – Kết luận.');
-  renderIssueCardList(dom.listTerminology, termItems, 'Thuật ngữ phương tiện phù hợp, không có gợi ý phân độ bổ sung.');
-  renderIssueCardList(dom.listMissing, missingItems, 'Các chi tiết mô tả cơ bản đã tương đối đầy đủ.');
+  renderIssueCardList(
+    dom.listTerminology,
+    termItems,
+    isSenior
+      ? 'Không phát hiện lỗi chính tả, thuật ngữ hay quy cách dấu "#".'
+      : 'Thuật ngữ phương tiện phù hợp, không có gợi ý phân độ bổ sung.'
+  );
+  renderIssueCardList(
+    dom.listMissing,
+    missingItems,
+    isSenior
+      ? 'Bố cục trình bày và quy cách đánh số đã gọn gàng, nhất quán.'
+      : 'Các chi tiết chuyên môn cơ bản đã tương đối đầy đủ.'
+  );
 
   updateIssueCounts();
   updateResolvedIssueCards();
@@ -1441,6 +1512,10 @@ async function copyCurrentDraft() {
 // ============================================================================
 function openSettingsModal(initialTab = 'api') {
   // Đổ dữ liệu cài đặt hiện tại vào form
+  const activeRole = resolveReviewRole(state.settings.reviewRole);
+  dom.reviewRoleRadios.forEach((radio) => {
+    radio.checked = radio.value === activeRole;
+  });
   dom.providerRadios.forEach((radio) => {
     radio.checked = radio.value === state.settings.provider;
   });
@@ -1470,7 +1545,9 @@ function switchSettingsTab(tabName) {
 }
 
 function saveSettingsFromModal() {
+  const selectedRole = Array.from(dom.reviewRoleRadios).find((r) => r.checked)?.value || DEFAULT_REVIEW_ROLE;
   const selectedProvider = Array.from(dom.providerRadios).find((r) => r.checked)?.value || 'gemini';
+  state.settings.reviewRole = resolveReviewRole(selectedRole);
   state.settings.provider = selectedProvider;
   state.settings.geminiModel = resolveGeminiModel(dom.geminiModelSelect.value);
   state.settings.geminiApiKey = dom.geminiApiKey.value.trim();
@@ -1479,6 +1556,7 @@ function saveSettingsFromModal() {
   state.settings.customRules = dom.customRulesInput.value;
 
   saveSettings();
+  renderReviewRoleControls();
   renderProviderControls();
   closeSettingsModal();
   showToast('Đã lưu cài đặt thành công.');
@@ -1535,8 +1613,13 @@ function addAbbreviationFromInput() {
 // ============================================================================
 function openChecklistModal() {
   const tpl = getTemplateById(state.draft.templateId);
+  const isSenior = resolveReviewRole(state.settings.reviewRole) === REVIEW_ROLES.SENIOR;
+  const seniorNoteHtml = isSenior
+    ? '<p class="muted" style="margin:0 0 12px;padding:8px 10px;border-radius:6px;background:var(--bg-elevated);border:1px solid var(--border-subtle);">Bạn đang ở <strong>chế độ Senior</strong>: checklist chuyên khoa bên dưới <em>không</em> được gửi kèm AI (AI chỉ soát chính tả, bố cục, đánh số, "đậm độ" &amp; logic). Chuyển sang <strong>Junior</strong> nếu muốn nhận tư vấn chuyên môn sâu.</p>'
+    : '';
   dom.checklistModalTitle.textContent = `Checklist động — ${tpl.name}`;
   dom.checklistModalBody.innerHTML = `
+    ${seniorNoteHtml}
     <div class="checklist-detail-group">
       <h4>Bảng phân độ chuẩn áp dụng</h4>
       <ul>
@@ -1582,6 +1665,20 @@ function bindEvents() {
     if (e.target === dom.checklistModal) closeChecklistModal();
   });
 
+  // Review Mode Switcher: Junior vs Senior
+  dom.btnRoleJunior.addEventListener('click', () => {
+    state.settings.reviewRole = REVIEW_ROLES.JUNIOR;
+    saveSettings();
+    renderReviewRoleControls();
+    showToast('Đã chuyển sang chế độ Junior (rà soát chuyên môn sâu & phân độ).');
+  });
+  dom.btnRoleSenior.addEventListener('click', () => {
+    state.settings.reviewRole = REVIEW_ROLES.SENIOR;
+    saveSettings();
+    renderReviewRoleControls();
+    showToast('Đã chuyển sang chế độ Senior (chỉ soát chính tả, bố cục, đánh số & logic).');
+  });
+
   // Quick Gemini Model Switcher
   dom.btnModeHydrogen.addEventListener('click', () => {
     state.settings.geminiModel = GEMINI_MODELS.HYDROGEN;
@@ -1594,6 +1691,12 @@ function bindEvents() {
     saveSettings();
     renderProviderControls();
     showToast('Đã chọn model: Gemini 3.8 Flash (gemini-3.8-flash)');
+  });
+  dom.btnModeFlashLite.addEventListener('click', () => {
+    state.settings.geminiModel = GEMINI_MODELS.FLASH_LITE;
+    saveSettings();
+    renderProviderControls();
+    showToast('Đã chọn model: Gemini 3.5 Flash-Lite (gemini-3.5-flash-lite)');
   });
   dom.deepseekActiveBadge.addEventListener('click', () => openSettingsModal('api'));
 
@@ -1860,6 +1963,7 @@ function init() {
   loadPersistedState();
   applyTheme();
   populateTemplateSelect();
+  renderReviewRoleControls();
   renderProviderControls();
   renderQueue();
   updateStatsBar(state.draft.lastUsage);

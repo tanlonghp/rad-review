@@ -13,10 +13,10 @@ export const DEFAULT_ABBREVIATIONS = {
   kth: 'không thấy hình ảnh',
   dk: 'đường kính #',
   td: 'theo dõi',
-  tt: 'tỷ trọng',
-  gtt: 'giảm tỷ trọng',
-  ttt: 'tăng tỷ trọng',
-  dtt: 'đồng tỷ trọng',
+  dd: 'đậm độ',
+  gdd: 'giảm đậm độ',
+  tdd: 'tăng đậm độ',
+  ddd: 'đồng đậm độ',
   nt: 'ngấm thuốc',
   ntm: 'ngấm thuốc mạnh',
   knt: 'không ngấm thuốc',
@@ -26,7 +26,7 @@ export const DEFAULT_ABBREVIATIONS = {
   khbl: 'không thấy hạch to bệnh lý',
   kdm: 'không giãn đường mật trong và ngoài gan',
   hckt: 'hạn chế khuếch tán trên DWI/ADC',
-  tdd: 'thoát vị đĩa đệm tầng',
+  tvdd: 'thoát vị đĩa đệm tầng',
   rsc: 'rách sụn chêm'
 };
 
@@ -38,6 +38,36 @@ export function loadAbbreviations() {
     }
     const parsed = JSON.parse(raw);
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      // Tự động chuyển đổi các phím tắt mặc định cũ dùng "tỷ trọng" sang "đậm độ"
+      let migrated = false;
+      const legacyMap = {
+        tt: ['tỷ trọng', 'dd', 'đậm độ'],
+        gtt: ['giảm tỷ trọng', 'gdd', 'giảm đậm độ'],
+        ttt: ['tăng tỷ trọng', 'tdd', 'tăng đậm độ'],
+        dtt: ['đồng tỷ trọng', 'ddd', 'đồng đậm độ']
+      };
+
+      if (parsed.tdd === 'thoát vị đĩa đệm tầng') {
+        delete parsed.tdd;
+        if (!Object.prototype.hasOwnProperty.call(parsed, 'tvdd')) {
+          parsed.tvdd = 'thoát vị đĩa đệm tầng';
+        }
+        migrated = true;
+      }
+
+      for (const [oldKey, [oldVal, newKey, newVal]] of Object.entries(legacyMap)) {
+        if (parsed[oldKey] === oldVal) {
+          delete parsed[oldKey];
+          if (!Object.prototype.hasOwnProperty.call(parsed, newKey)) {
+            parsed[newKey] = newVal;
+          }
+          migrated = true;
+        }
+      }
+
+      if (migrated) {
+        saveAbbreviations(parsed);
+      }
       return parsed;
     }
   } catch (err) {

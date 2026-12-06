@@ -48,6 +48,16 @@
       </div>
 
       <div class="topbar-right">
+        <!-- Review Mode Switcher: Junior vs Senior -->
+        <div class="model-switcher role-switcher" id="roleSwitcherGroup" role="group" aria-label="Chế độ rà soát AI">
+          <button type="button" class="mode-btn active" data-review-role="junior" id="btnRoleJunior" title="Chế độ Junior: Tư vấn chuyên môn sâu, checklist chuyên khoa & phân độ (dành cho BS ít kinh nghiệm)">
+            <span class="mode-dot junior"></span>Junior
+          </button>
+          <button type="button" class="mode-btn" data-review-role="senior" id="btnRoleSenior" title="Chế độ Senior: Chỉ rà soát chính tả, bố cục, quy cách đánh số & lỗi logic (không can thiệp chuyên môn sâu)">
+            <span class="mode-dot senior"></span>Senior
+          </button>
+        </div>
+
         <!-- Quick Provider / Gemini Model Switcher -->
         <div class="model-switcher" id="geminiModeGroup" title="Chọn nhanh model Gemini">
           <button type="button" class="mode-btn active" data-gemini-model="gemini-4-hydrogen" id="btnModeHydrogen" title="Sử dụng model gemini-4-hydrogen">
@@ -55,6 +65,9 @@
           </button>
           <button type="button" class="mode-btn" data-gemini-model="gemini-3.8-flash" id="btnModeFlash" title="Sử dụng model gemini-3.8-flash">
             <span class="mode-dot fast"></span>3.8 Flash
+          </button>
+          <button type="button" class="mode-btn" data-gemini-model="gemini-3.5-flash-lite" id="btnModeFlashLite" title="Sử dụng model gemini-3.5-flash-lite (siêu nhanh, chi phí rất thấp)">
+            <span class="mode-dot lite"></span>3.5 Lite
           </button>
         </div>
         <div class="provider-badge hidden" id="deepseekActiveBadge" title="Đang dùng DeepSeek API (đổi trong Cài đặt)">
@@ -294,24 +307,24 @@
               <div id="listLogic" class="issue-list"></div>
             </article>
 
-            <!-- Card 2: Terminology & Grading -->
+            <!-- Card 2: Terminology & Grading / Spelling & Formatting -->
             <article class="result-card" data-card="terminology">
               <header class="result-card-header">
                 <div class="card-heading">
                   <span class="card-icon term" aria-hidden="true">Aa</span>
-                  <h3>2. Thuật ngữ &amp; Gợi ý phân độ</h3>
+                  <h3 id="titleCardTerminology">2. Thuật ngữ &amp; Gợi ý phân độ</h3>
                 </div>
                 <span id="countTerminology" class="card-count">0</span>
               </header>
               <div id="listTerminology" class="issue-list"></div>
             </article>
 
-            <!-- Card 3: Missing Details -->
+            <!-- Card 3: Missing Details / Layout & Numbering -->
             <article class="result-card" data-card="missing">
               <header class="result-card-header">
                 <div class="card-heading">
                   <span class="card-icon missing" aria-hidden="true">+</span>
-                  <h3>3. Chi tiết mô tả còn thiếu</h3>
+                  <h3 id="titleCardMissing">3. Chi tiết chuyên môn còn thiếu</h3>
                 </div>
                 <span id="countMissing" class="card-count">0</span>
               </header>
@@ -370,13 +383,33 @@
         <!-- Tab 1: API Settings -->
         <div class="settings-panel active" data-settings-panel="api">
           <div class="form-group">
+            <label class="form-label">Chế độ rà soát AI</label>
+            <div class="radio-cards">
+              <label class="radio-card">
+                <input type="radio" name="reviewRole" value="junior" checked />
+                <div class="radio-card-body">
+                  <strong>Junior (Chuyên môn sâu)</strong>
+                  <span>Đính kèm checklist chuyên khoa, gợi ý phân độ (LI-RADS, Bosniak, Fleischner...), điểm mù giải phẫu &amp; kiểm lỗi toàn diện</span>
+                </div>
+              </label>
+              <label class="radio-card">
+                <input type="radio" name="reviewRole" value="senior" />
+                <div class="radio-card-body">
+                  <strong>Senior (Chính tả – Bố cục – Logic)</strong>
+                  <span>Chỉ soát chính tả, bố cục, đánh số/dấu <code>#</code>, đổi "tỷ trọng" → "đậm độ" và lỗi logic; không can thiệp chuyên môn sâu</span>
+                </div>
+              </label>
+            </div>
+          </div>
+
+          <div class="form-group">
             <label class="form-label">Nhà cung cấp AI</label>
             <div class="radio-cards">
               <label class="radio-card">
                 <input type="radio" name="aiProvider" value="gemini" checked />
                 <div class="radio-card-body">
                   <strong>Google Gemini API</strong>
-                  <span>Chọn model <code>gemini-4-hydrogen</code> hoặc <code>gemini-3.8-flash</code>, ép JSON schema gốc</span>
+                  <span>Hỗ trợ <code>gemini-4-hydrogen</code>, <code>gemini-3.8-flash</code> và <code>gemini-3.5-flash-lite</code>, ép JSON schema gốc</span>
                 </div>
               </label>
               <label class="radio-card">
@@ -392,8 +425,9 @@
           <div class="form-group">
             <label for="geminiModelSelect" class="form-label">Model Gemini</label>
             <select id="geminiModelSelect" class="form-input">
-              <option value="gemini-4-hydrogen">Gemini 4 Hydrogen (gemini-4-hydrogen)</option>
-              <option value="gemini-3.8-flash">Gemini 3.8 Flash (gemini-3.8-flash)</option>
+              <option value="gemini-4-hydrogen">Gemini 4 Hydrogen (gemini-4-hydrogen) — Chuyên sâu</option>
+              <option value="gemini-3.8-flash">Gemini 3.8 Flash (gemini-3.8-flash) — Cân bằng nhanh</option>
+              <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite (gemini-3.5-flash-lite) — Siêu nhanh, tiết kiệm</option>
             </select>
             <p class="form-help">Đồng bộ trực tiếp với thanh chọn nhanh trên tiêu đề.</p>
           </div>

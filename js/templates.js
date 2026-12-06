@@ -14,7 +14,7 @@ export const REPORT_TEMPLATES = [
     modalityBadge: 'CT Sọ',
     gradingSystems: ['ASPECTS', 'Marshall', 'Fisher (SAH)', 'ICH Score'],
     checklistItems: [
-      'Thuật ngữ CT chuẩn: giảm/đồng/tăng tỷ trọng hoặc đậm độ (HU) đều hoàn toàn đúng (không nhắc sửa "đậm độ" thành "tỷ trọng"); không dùng từ siêu âm (giảm âm) hay MRI (tăng tín hiệu).',
+      'Thuật ngữ CT chuẩn tại đơn vị: dùng "đậm độ" (giảm/đồng/tăng đậm độ, HU). KHÔNG dùng "tỷ trọng" (bắt buộc báo lỗi sửa thành "đậm độ" nếu gõ nhầm), không dùng từ siêu âm (giảm âm) hay MRI (tăng tín hiệu).',
       'Đánh giá phân biệt chất xám - chất trắng, dấu hiệu nhồi máu sớm (ASPECTS) hoặc chảy máu nội sọ (vị trí, thể tích ABC/2, tràn máu não thất).',
       'Đường giữa lệch mấy mm sang phải/trái, dấu hiệu thoát vị não, chèn ép bể đáy.',
       'Hệ thống não thất (giãn/xẹp/cân đối), khoang dưới nhện.',
@@ -22,7 +22,7 @@ export const REPORT_TEMPLATES = [
     ],
     defaultContext: 'CT sọ não không tiêm thuốc cản quang',
     findings:
-`- Nhu mô não trên và dưới lều: không thấy bất thường tỷ trọng khu trú. Phân biệt chất xám - chất trắng bình thường.
+`- Nhu mô não trên và dưới lều: không thấy bất thường đậm độ khu trú. Phân biệt chất xám - chất trắng bình thường.
 - Không thấy hình ảnh tụ máu ngoài màng cứng, dưới màng cứng hay xuất huyết khoang dưới nhện.
 - Hệ thống não thất: không giãn, không đè đẩy, cân đối hai bên.
 - Đường giữa không lệch. Các bể đáy thông thoáng.
@@ -38,7 +38,7 @@ export const REPORT_TEMPLATES = [
     modalityBadge: 'CT Ngực',
     gradingSystems: ['Fleischner 2017', 'Lung-RADS', 'IASLC (Hạch trung thất)', 'Wells/PESI (PE)'],
     checklistItems: [
-      'Thuật ngữ CT chuẩn: nốt đặc / bán đặc / kính mờ (GGO), đông đặc, xơ dải, giãn phế quản, tỷ trọng hoặc đậm độ mô mềm/mỡ/vôi (chấp nhận cả "đậm độ" và "tỷ trọng", không nhắc sửa "đậm độ" thành "tỷ trọng").',
+      'Thuật ngữ CT chuẩn tại đơn vị: nốt đặc / bán đặc / kính mờ (GGO), đông đặc, xơ dải, giãn phế quản, đậm độ mô mềm/mỡ/vôi. KHÔNG dùng "tỷ trọng" (bắt buộc báo lỗi sửa thành "đậm độ" nếu gõ nhầm).',
       'Mô tả nốt phổi: vị trí (thùy/phân thùy, Phải/Trái), kích thước trung bình (mm), bờ (đều/tua gai), vôi hóa/tạo hang -> áp dụng Fleischner 2017 hoặc Lung-RADS.',
       'Đường thở lớn (khí quản, phế quản gốc), màng phổi (tràn dịch/tràn khí, dày màng phổi).',
       'Trung thất: kích thước hạch theo trục ngắn (mm) và nhóm hạch, mạch máu lớn (động mạch chủ, động mạch phổi), màng ngoài tim.',
@@ -62,7 +62,7 @@ export const REPORT_TEMPLATES = [
     modalityBadge: 'CT Bụng',
     gradingSystems: ['LI-RADS (Gan)', 'Bosniak 2019 (Nang thận)', 'CTSI/Balthazar (Viêm tụy)', 'O-RADS CT'],
     checklistItems: [
-      'Thuật ngữ CT chuẩn: giảm/đồng/tăng tỷ trọng hoặc đậm độ (HU) đều hoàn toàn đúng (không nhắc sửa "đậm độ" thành "tỷ trọng"), ngấm thuốc theo các thì (động mạch, tĩnh mạch cửa, muộn); tuyệt đối không dùng từ siêu âm ("giảm âm", "tăng âm") hay MRI.',
+      'Thuật ngữ CT chuẩn tại đơn vị: giảm/đồng/tăng đậm độ (HU), ngấm thuốc theo các thì (động mạch, tĩnh mạch cửa, muộn). KHÔNG dùng "tỷ trọng" (bắt buộc báo lỗi sửa thành "đậm độ" nếu gõ nhầm), tuyệt đối không dùng từ siêu âm ("giảm âm", "tăng âm") hay MRI.',
       'Khối u gan (nếu có xơ gan/viêm gan B): kích thước, hạ phân thùy, ngấm thuốc mạnh thì động mạch (APHE), thải thuốc (washout), vỏ bao, huyết khối tĩnh mạch cửa -> phân độ LI-RADS.',
       'Tổn thương dạng nang thận: độ dày vách/thành, số lượng vách, nốt ngấm thuốc -> phân độ Bosniak 2019.',
       'Đường mật trong/ngoài gan, túi mật, tụy (ống tụy chính, thâm nhiễm quanh tụy), lách, tuyến thượng thận, ống tiêu hóa (ruột thừa, đại tràng).',
@@ -72,7 +72,7 @@ export const REPORT_TEMPLATES = [
     findings:
 `- Gan: kích thước bình thường, bờ đều, nhu mô đồng nhất, không thấy khối khu trú bất thường. Tĩnh mạch cửa thông thoáng.
 - Đường mật trong và ngoài gan: không giãn, không thấy sỏi cản quang. Túi mật: thành không dày, không thấy sỏi.
-- Tụy: kích thước và tỷ trọng nhu mô bình thường, ống tụy chính không giãn, không thâm nhiễm mỡ quanh tụy.
+- Tụy: kích thước và đậm độ nhu mô bình thường, ống tụy chính không giãn, không thâm nhiễm mỡ quanh tụy.
 - Lách: kích thước bình thường, nhu mô đồng nhất.
 - Thận hai bên: kích thước và vị trí bình thường, nhu mô ngấm thuốc đều, đài bể thận và niệu quản hai bên không giãn, không thấy sỏi cản quang.
 - Tuyến thượng thận hai bên: không thấy khối khu trú.
@@ -90,7 +90,7 @@ export const REPORT_TEMPLATES = [
     modalityBadge: 'MRI Sọ',
     gradingSystems: ['Fazekas (Chất trắng)', 'MTA / Scheltens', 'Koedam', 'DWI/ADC'],
     checklistItems: [
-      'Thuật ngữ MRI chuẩn: giảm/đồng/tăng tín hiệu trên từng chuỗi xung cụ thể (T1W, T2W, FLAIR, DWI/ADC, SWI/T2*); không dùng từ "tỷ trọng/đậm độ" của CT hay "giảm âm" của siêu âm.',
+      'Thuật ngữ MRI chuẩn: giảm/đồng/tăng tín hiệu trên từng chuỗi xung cụ thể (T1W, T2W, FLAIR, DWI/ADC, SWI/T2*); không dùng từ "đậm độ/tỷ trọng" của CT hay "giảm âm" của siêu âm.',
       'Kiểm tra bắt buộc chuỗi xung DWI/ADC (có hạn chế khuếch tán hay không) và SWI/T2* (vi xuất huyết, lắng đọng hemosiderin).',
       'Đánh giá thoái hóa chất trắng theo thang điểm Fazekas (0-3) và teo hồi hải mã MTA nếu bệnh nhân lớn tuổi/sa sút trí tuệ.',
       'Nếu có tiêm thuốc đối quang từ (Gadolinium): mô tả tính chất ngấm thuốc (đồng nhất, viền, nốt, màng não).',
@@ -175,7 +175,7 @@ export const SAMPLE_ERROR_CASE = {
 `- Gan: kích thước hơi lớn, bờ hơi không đều. Tại hạ phân thùy VI gan phải có khối giảm âm, bờ khá rõ, kích thước 34 x 28 mm, ngấm thuốc mạnh ở thì động mạch.
 - Đường mật trong gan không giãn. Túi mật thành không dày, trong lòng có sỏi tăng âm kích thước 11 mm.
 - Tụy, lách: kích thước bình thường, nhu mô đồng nhất.
-- Thận trái: cực dưới có nang đơn thuần giảm tỷ trọng dịch đồng nhất, bờ đều, kích thước 18 mm, không có vách, không ngấm thuốc. Thận phải không thấy sỏi, không giãn đài bể thận.
+- Thận trái: cực dưới có nang đơn thuần giảm đậm độ dịch đồng nhất, bờ đều, kích thước 18 mm, không có vách, không ngấm thuốc. Thận phải không thấy sỏi, không giãn đài bể thận.
 - Ổ bụng: không thấy dịch tự do ổ bụng.`,
   impression:
 `- Khối u gan trái kích thước 24 x 18 mm, theo dõi ung thư biểu mô tế bào gan (HCC).
@@ -231,21 +231,21 @@ export const DEMO_REVIEW_RESULT = {
       exact_quote: 'khối giảm âm',
       issue:
         'Sai thuật ngữ phương tiện: "giảm âm" là thuật ngữ của siêu âm, không dùng trên phim cắt lớp vi tính (CT).',
-      suggestion: 'Đổi thành "khối giảm tỷ trọng" (kèm trị số HU nếu đo được).',
+      suggestion: 'Đổi thành "khối giảm đậm độ" (kèm trị số HU nếu đo được).',
       edit_action: 'replace',
       target_section: 'findings',
-      replacement_text: 'khối giảm tỷ trọng'
+      replacement_text: 'khối giảm đậm độ'
     },
     {
       severity: 'high',
       section: 'findings',
       exact_quote: 'sỏi tăng âm',
       issue:
-        'Sai thuật ngữ phương tiện: "tăng âm" là thuật ngữ siêu âm, trên CT cần dùng "tăng tỷ trọng" hoặc "sỏi cản quang".',
-      suggestion: 'Đổi thành "sỏi tăng tỷ trọng" hoặc "sỏi cản quang".',
+        'Sai thuật ngữ phương tiện: "tăng âm" là thuật ngữ siêu âm, trên CT cần dùng "tăng đậm độ" hoặc "sỏi cản quang".',
+      suggestion: 'Đổi thành "sỏi tăng đậm độ" hoặc "sỏi cản quang".',
       edit_action: 'replace',
       target_section: 'findings',
-      replacement_text: 'sỏi tăng tỷ trọng'
+      replacement_text: 'sỏi tăng đậm độ'
     },
     {
       severity: 'medium',
@@ -261,13 +261,13 @@ export const DEMO_REVIEW_RESULT = {
     {
       severity: 'info',
       section: 'findings',
-      exact_quote: 'nang đơn thuần giảm tỷ trọng dịch đồng nhất, bờ đều, kích thước 18 mm, không có vách, không ngấm thuốc',
+      exact_quote: 'nang đơn thuần giảm đậm độ dịch đồng nhất, bờ đều, kích thước 18 mm, không có vách, không ngấm thuốc',
       issue:
         'Tổn thương nang thận đã có đủ đặc điểm lành tính, nên bổ sung phân độ Bosniak 2019 và chuẩn hóa dấu "#" trước số đo.',
       suggestion: 'Bổ sung phân độ Bosniak I và dấu "#" trước số đo 18 mm.',
       edit_action: 'replace',
       target_section: 'findings',
-      replacement_text: 'nang đơn thuần giảm tỷ trọng dịch đồng nhất, bờ đều, kích thước #18 mm, không có vách, không ngấm thuốc (Bosniak I)'
+      replacement_text: 'nang đơn thuần giảm đậm độ dịch đồng nhất, bờ đều, kích thước #18 mm, không có vách, không ngấm thuốc (Bosniak I)'
     }
   ],
   missing_details: [
@@ -300,15 +300,102 @@ export const DEMO_REVIEW_RESULT = {
   ],
   revised_report: {
     findings:
-`- Gan: kích thước hơi lớn, bờ không đều gợi ý bệnh lý gan mạn tính. Tại hạ phân thùy VI gan phải có khối giảm tỷ trọng, bờ khá rõ, kích thước #34 x 28 mm, ngấm thuốc mạnh ở thì động mạch; [cần bổ sung tính chất thải thuốc (washout) ở thì tĩnh mạch cửa/muộn và vỏ bao ngấm thuốc]. Tĩnh mạch cửa: [cần bổ sung thông thoáng hay có huyết khối].
-- Đường mật trong gan không giãn; [cần bổ sung đường kính ống mật chủ]. Túi mật thành không dày, trong lòng có sỏi tăng tỷ trọng kích thước #11 mm.
+`- Gan: kích thước hơi lớn, bờ không đều gợi ý bệnh lý gan mạn tính. Tại hạ phân thùy VI gan phải có khối giảm đậm độ, bờ khá rõ, kích thước #34 x 28 mm, ngấm thuốc mạnh ở thì động mạch; [cần bổ sung tính chất thải thuốc (washout) ở thì tĩnh mạch cửa/muộn và vỏ bao ngấm thuốc]. Tĩnh mạch cửa: [cần bổ sung thông thoáng hay có huyết khối].
+- Đường mật trong gan không giãn; [cần bổ sung đường kính ống mật chủ]. Túi mật thành không dày, trong lòng có sỏi tăng đậm độ kích thước #11 mm.
 - Tụy, lách: kích thước bình thường, nhu mô đồng nhất.
-- Thận trái: cực dưới có nang đơn thuần giảm tỷ trọng dịch đồng nhất, bờ đều, kích thước #18 mm, không vách, không ngấm thuốc (Bosniak I). Thận phải không thấy sỏi, không giãn đài bể thận.
+- Thận trái: cực dưới có nang đơn thuần giảm đậm độ dịch đồng nhất, bờ đều, kích thước #18 mm, không vách, không ngấm thuốc (Bosniak I). Thận phải không thấy sỏi, không giãn đài bể thận.
 - Ổ bụng: không thấy dịch tự do ổ bụng; [cần bổ sung tình trạng hạch rốn gan/sau phúc mạc, tuyến thượng thận, ống tiêu hóa và đáy phổi/khung xương trong trường chụp].`,
     impression:
 `1. Khối u hạ phân thùy VI gan phải, kích thước #34 x 28 mm, ngấm thuốc mạnh thì động mạch trên nền bệnh nhân viêm gan B mạn — theo dõi HCC [cần bổ sung phân độ LI-RADS sau khi đánh giá washout và tĩnh mạch cửa].
 2. Sỏi túi mật kích thước #11 mm, chưa thấy dấu hiệu viêm túi mật cấp.
 3. Nang đơn thuần cực dưới thận trái kích thước #18 mm (Bosniak I).`
+  }
+};
+
+/**
+ * Kết quả mô phỏng ở chế độ Senior: chỉ rà soát logic, chính tả, thuật ngữ phương tiện ("đậm độ")
+ * và quy cách dấu "#" / bố cục, KHÔNG can thiệp góp ý chuyên môn sâu.
+ */
+export const DEMO_REVIEW_RESULT_SENIOR = {
+  summary:
+    '[Chế độ Senior] Phát hiện 3 lỗi logic (nhầm bên Phải/Trái ở gan & thận, lệch số đo khối gan, sót sỏi túi mật ở Kết luận), 2 lỗi sai thuật ngữ phương tiện và thiếu dấu "#" trước các số đo kích thước.',
+  logic_errors: [
+    {
+      severity: 'high',
+      section: 'impression',
+      exact_quote: 'Khối u gan trái kích thước 24 x 18 mm',
+      issue:
+        'Nhầm bên và lệch số đo: Mô tả ghi ở "hạ phân thùy VI gan phải" kích thước "34 x 28 mm", nhưng Kết luận ghi "gan trái" và "24 x 18 mm".',
+      suggestion: 'Chỉnh lại đúng hạ phân thùy VI gan phải và kích thước #34 x 28 mm.',
+      edit_action: 'replace',
+      target_section: 'impression',
+      replacement_text: 'Khối u hạ phân thùy VI gan phải kích thước #34 x 28 mm'
+    },
+    {
+      severity: 'high',
+      section: 'impression',
+      exact_quote: 'Nang đơn thuần thận phải kích thước 18 mm',
+      issue: 'Nhầm bên Phải/Trái: Mô tả ghi ở "Thận trái", Kết luận ghi "thận phải".',
+      suggestion: 'Đổi thành "thận trái" và thêm dấu "#" trước số đo.',
+      edit_action: 'replace',
+      target_section: 'impression',
+      replacement_text: 'Nang đơn thuần thận trái kích thước #18 mm'
+    },
+    {
+      severity: 'medium',
+      section: 'findings',
+      exact_quote: 'trong lòng có sỏi tăng âm kích thước 11 mm',
+      issue: 'Sót tổn thương ở Kết luận: đã mô tả sỏi túi mật kích thước #11 mm nhưng chưa đưa lên Kết luận.',
+      suggestion: 'Bổ sung dòng sỏi túi mật kích thước #11 mm vào phần Kết luận.',
+      edit_action: 'append',
+      target_section: 'impression',
+      replacement_text: '- Sỏi túi mật kích thước #11 mm.'
+    }
+  ],
+  terminology_and_grading: [
+    {
+      severity: 'high',
+      section: 'findings',
+      exact_quote: 'khối giảm âm',
+      issue: 'Sai thuật ngữ phương tiện: dùng "giảm âm" (siêu âm) trên phim CT.',
+      suggestion: 'Sửa thành "khối giảm đậm độ".',
+      edit_action: 'replace',
+      target_section: 'findings',
+      replacement_text: 'khối giảm đậm độ'
+    },
+    {
+      severity: 'high',
+      section: 'findings',
+      exact_quote: 'sỏi tăng âm',
+      issue: 'Sai thuật ngữ phương tiện: dùng "tăng âm" (siêu âm) trên phim CT.',
+      suggestion: 'Sửa thành "sỏi tăng đậm độ".',
+      edit_action: 'replace',
+      target_section: 'findings',
+      replacement_text: 'sỏi tăng đậm độ'
+    },
+    {
+      severity: 'medium',
+      section: 'findings',
+      exact_quote: 'kích thước 34 x 28 mm',
+      issue: 'Thiếu quy ước dấu "#" trước số đo kích thước.',
+      suggestion: 'Thêm dấu "#" phía trước số đo (#34 x 28 mm).',
+      edit_action: 'replace',
+      target_section: 'findings',
+      replacement_text: 'kích thước #34 x 28 mm'
+    }
+  ],
+  missing_details: [],
+  revised_report: {
+    findings:
+`- Gan: kích thước hơi lớn, bờ hơi không đều. Tại hạ phân thùy VI gan phải có khối giảm đậm độ, bờ khá rõ, kích thước #34 x 28 mm, ngấm thuốc mạnh ở thì động mạch.
+- Đường mật trong gan không giãn. Túi mật thành không dày, trong lòng có sỏi tăng đậm độ kích thước #11 mm.
+- Tụy, lách: kích thước bình thường, nhu mô đồng nhất.
+- Thận trái: cực dưới có nang đơn thuần giảm đậm độ dịch đồng nhất, bờ đều, kích thước #18 mm, không có vách, không ngấm thuốc. Thận phải không thấy sỏi, không giãn đài bể thận.
+- Ổ bụng: không thấy dịch tự do ổ bụng.`,
+    impression:
+`- Khối u hạ phân thùy VI gan phải kích thước #34 x 28 mm, theo dõi ung thư biểu mô tế bào gan (HCC).
+- Sỏi túi mật kích thước #11 mm.
+- Nang đơn thuần thận trái kích thước #18 mm.`
   }
 };
 
