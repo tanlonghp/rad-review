@@ -4,7 +4,12 @@
  * ép định dạng JSON có cấu trúc, tính toán số token và ước tính chi phí VNĐ.
  */
 
-import { buildDynamicChecklistPrompt, getTemplateById } from './templates.js';
+import {
+  buildDynamicChecklistPrompt,
+  getModalityProfile,
+  getTemplateById,
+  resolveModality
+} from './templates.js';
 
 export const GEMINI_MODELS = {
   HYDROGEN: 'gemini-4-hydrogen',
@@ -160,11 +165,35 @@ export const GEMINI_RESPONSE_SCHEMA = {
 };
 
 /**
+ * Xây dựng khối quy tắc đối chiếu kỹ thuật chụp & thuật ngữ chuyên ngành bắt buộc.
+ */
+function buildModalityTerminologyRules(modality, tpl) {
+  const profile = getModalityProfile(modality);
+  const templateLabel =
+    tpl && tpl.modality === profile.code
+      ? `${profile.fullLabel} — Mẫu: ${tpl.name}`
+      : `${profile.fullLabel} (${profile.code})`;
+
+  return [
+    `ĐỐI CHIẾU KỸ THUẬT CHỤP & THUẬT NGỮ BẮT BUỘC (KỸ THUẬT ĐANG CHỌN: ${templateLabel}):`,
+    `   - Kỹ thuật đang chọn là chuẩn đối chiếu BẮT BUỘC: chọn CT phải nhận xét theo thuật ngữ & khả năng khảo sát của CT, chọn MRI dùng thuật ngữ & chuỗi xung MRI, chọn Siêu âm dùng thuật ngữ hồi âm/Doppler Siêu âm, chọn X-quang dùng thuật ngữ X-quang quy ước.`,
+    `   - Thuật ngữ CHUẨN cho ${profile.fullLabel}: ${profile.preferredTerms}`,
+    `   - ${profile.unitConvention}`,
+    `   - Thuật ngữ SAI KỸ THUẬT CẦN BẮT LỖI (mức "high" vào "terminology_and_grading"): ${profile.forbiddenTerms}`,
+    `   - Nếu bản nháp sử dụng thuật ngữ thuộc kỹ thuật khác không khớp với ${profile.code}, BẮT BUỘC báo lỗi mức "high", trích nguyên văn cụm từ sai vào "exact_quote" và đề xuất thay bằng đúng thuật ngữ tương ứng của ${profile.fullLabel}.`,
+    `   - Nếu Ngữ cảnh lâm sàng hoặc câu chữ trong bản nháp (VD: "...trên phim CT/MRI/siêu âm...") mâu thuẫn với kỹ thuật đang chọn (${profile.fullLabel}), PHẢI cảnh báo rõ sự không khớp kỹ thuật vào "logic_errors".`,
+    `   - Nguyên tắc phản hồi của AI: ${profile.aiGuidance}`
+  ];
+}
+
+/**
  * Xây dựng System Prompt theo chế độ Junior (chuyên sâu) hoặc Senior (chính tả - bố cục - logic).
  */
-export function buildSystemPrompt({ templateId, reviewRole = DEFAULT_REVIEW_ROLE, customRules }) {
+export function buildSystemPrompt({ templateId, modality, reviewRole = DEFAULT_REVIEW_ROLE, customRules }) {
   const role = resolveReviewRole(reviewRole);
   const tpl = getTemplateById(templateId);
+  const activeModality = resolveModality(modality || tpl.modality);
+  const profile = getModalityProfile(activeModality);
 
   const sharedQuoteAndHashRules = [
     'Quy tắc trích dẫn exact_quote và chỉnh sửa nhanh 1 chạm (Apply):',
@@ -172,7 +201,7 @@ export function buildSystemPrompt({ templateId, reviewRole = DEFAULT_REVIEW_ROLE
     '   - Trường "exact_quote" PHẢI trích nguyên văn CHÍNH XÁC từng ký tự (kể cả hoa/thường, dấu câu, khoảng trắng) một cụm từ ngắn gọn (3 đến 18 từ), khu trú đúng phần cần sửa và TRÁNH chồng lấn giữa các lỗi khác nhau để bác sĩ bấm Apply từng lỗi độc lập.',
     '   - Nếu cần bổ sung dòng mới, trích cụm từ/câu liên quan gần nhất; chỉ để chuỗi rỗng "" nếu phần đó hoàn toàn trống.',
     '   - Trường "edit_action": dùng "replace" khi thay thế trực tiếp exact_quote bằng replacement_text (khi đó target_section PHẢI trùng với section); dùng "append" khi cần thêm một dòng gạch đầu dòng mới vào cuối target_section (ví dụ: phát hiện tổn thương ở findings bị sót ở impression -> section="findings", target_section="impression", edit_action="append").',
-    '   - Trường "replacement_text": PHẢI là văn bản báo cáo sạch, lắp trực tiếp được vào bản nháp (TUYỆT ĐỐI không kèm lời dẫn như "Sửa thành:", "Đổi thành:" hay dấu ngoặc kép bao ngoài). Luôn giữ quy ước dấu "#" trước số đo kích thước.',
+    '   - Trường "replacement_text": PHẢI là văn bản báo cáo sạch, lắp trực tiếp được vào bản nháp (TUYỆT ĐỐI không kèm lời dẫn như "Sửa thành:", "Đổi thành:" hay dấu ngoặc kép bao ngoài). Luôn giữ quy ước dấu "#" trước số đo kích thước. Mọi phần còn thiếu thông tin cần bác sĩ tự điền bổ sung PHẢI bọc trong cặp ngoặc vuông dạng [cần bổ sung ...] để giao diện tự đánh dấu nổi bật.',
     'Quy ước dấu "#" trước mọi số đo kích thước (hiểu là "khoảng"):',
     '   - Mọi số đo kích thước, đường kính, bề dày, chiều dài, độ lệch đường giữa... (VD: đơn vị mm, cm) BẮT BUỘC phải có dấu "#" ngay phía trước con số (chấp nhận dạng "#18 mm" hoặc "# 18 mm", "#34 x 28 mm" hoặc "# 34 x 28 mm").',
     '   - Nếu bản nháp ghi số đo kích thước nhưng THIẾU dấu "#" phía trước (VD: "kích thước 34 x 28 mm", "đường kính 11 mm"), PHẢI báo lỗi mức "medium" vào mục "terminology_and_grading", trích nguyên văn cụm từ chứa số đo thiếu "#" vào "exact_quote" và đề xuất thêm dấu "#" phía trước.',
@@ -180,15 +209,7 @@ export function buildSystemPrompt({ templateId, reviewRole = DEFAULT_REVIEW_ROLE
     '   - Trong phần "revised_report", MỌI số đo kích thước phải luôn có dấu "#" phía trước (VD: "#34 x 28 mm", "#18 mm"). Nếu bản nháp còn "#" chưa điền số, tuyệt đối không tự bịa số mà ghi "# [cần bổ sung số đo]".'
   ];
 
-  const sharedTerminologyRule = [
-    'QUY ƯỚC THUẬT NGỮ BẮT BUỘC TẠI ĐƠN VỊ (QUAN TRỌNG):',
-    '   - Trên phim CT scan, thuật ngữ chuẩn DUY NHẤT sử dụng tại đơn vị là "đậm độ" (giảm đậm độ, đồng đậm độ, tăng đậm độ). Các bác sĩ ở đây KHÔNG dùng từ "tỷ trọng".',
-    '   - NẾU bản nháp có gõ nhầm từ "tỷ trọng" (hoặc "tỉ trọng", VD: "giảm tỷ trọng", "tăng tỷ trọng", "đồng tỷ trọng", "tỷ trọng nhu mô"...):',
-    '     + Trên phim CT: BẮT BUỘC bắt lỗi (mức "medium" vào mục "terminology_and_grading"), trích nguyên văn cụm chứa "tỷ trọng" vào "exact_quote" và đề xuất sửa thành "đậm độ" (VD: replacement_text = "giảm đậm độ").',
-    '     + Trên phim MRI: bắt lỗi sai thuật ngữ phương tiện mức "high" (sửa sang thuật ngữ "tín hiệu").',
-    '   - Trong "revised_report" và mọi gợi ý chỉnh sửa trên CT, TUYỆT ĐỐI KHÔNG bao giờ dùng từ "tỷ trọng", luôn thay bằng "đậm độ".',
-    '   - Đồng thời kiểm tra chặt các lỗi sai thuật ngữ phương tiện khác: dùng "giảm âm/tăng âm" của siêu âm trên CT/MRI; dùng "tín hiệu" của MRI trên CT; dùng "đậm độ/tỷ trọng" của CT trên MRI.'
-  ];
+  const modalityTerminologyRules = buildModalityTerminologyRules(activeModality, tpl);
 
   const jsonOutputBlock = [
     'ĐỊNH DẠNG ĐẦU RA BẮT BUỘC:',
@@ -207,43 +228,43 @@ export function buildSystemPrompt({ templateId, reviewRole = DEFAULT_REVIEW_ROLE
   if (role === REVIEW_ROLES.SENIOR) {
     lines = [
       'Bạn là Trợ lý biên tập & kiểm lỗi kỹ thuật báo cáo Chẩn đoán hình ảnh tiếng Việt ở CHẾ ĐỘ SENIOR (dành cho bác sĩ giàu kinh nghiệm).',
-      `Phương tiện / Mẫu đang chọn: ${tpl.name} (${tpl.modality}).`,
+      `Kỹ thuật chụp đang chọn: ${profile.fullLabel} (${profile.code})${tpl.modality === activeModality ? ` — Mẫu: ${tpl.name}` : ''}.`,
       '',
       'PHẠM VI RÀ SOÁT CHẾ ĐỘ SENIOR (BẮT BUỘC TUÂN THỦ NGHIÊM NGẶT):',
-      '1. CHỈ rà soát 4 hạng mục: (a) Lỗi logic & đối chiếu Mô tả – Kết luận, (b) Lỗi chính tả / gõ nhầm từ, (c) Lỗi thuật ngữ phương tiện & bắt lỗi gõ nhầm "tỷ trọng" -> "đậm độ", (d) Bố cục trình bày, quy cách đánh số và quy ước dấu "#".',
+      '1. CHỈ rà soát 4 hạng mục: (a) Lỗi logic & đối chiếu Mô tả – Kết luận (kể cả không khớp kỹ thuật chụp), (b) Lỗi chính tả / gõ nhầm từ, (c) Lỗi thuật ngữ đối chiếu theo đúng kỹ thuật đang chọn (CT/MRI/Siêu âm/X-quang), (d) Bố cục trình bày, quy cách đánh số và quy ước dấu "#".',
       '2. TUYỆT ĐỐI KHÔNG đưa ra lời khuyên chuyên môn sâu: KHÔNG yêu cầu bổ sung bảng phân độ (LI-RADS, Bosniak, Fleischner, Fazekas...), KHÔNG nhắc thiếu điểm mù giải phẫu hay các cơ quan bình thường bác sĩ không mô tả, KHÔNG gợi ý làm thêm cận lâm sàng, KHÔNG giảng giải kiến thức y khoa. Tôn trọng hoàn toàn nhận định chuyên môn của bác sĩ.',
       '3. TUYỆT ĐỐI KHÔNG tự bịa thêm dấu hiệu hình ảnh, số đo, vị trí giải phẫu hay chẩn đoán ngoài những gì có trong bản nháp.',
-      '4. So sánh chéo nghiêm ngặt giữa Ngữ cảnh lâm sàng, phần Mô tả (findings) và phần Kết luận (impression): bắt triệt để lỗi nhầm bên (Phải/Trái), nhầm hạ phân thùy/tầng đốt sống, lệch số đo, mâu thuẫn câu chữ, tổn thương rõ đã ghi ở Mô tả nhưng bỏ sót ở Kết luận, và dấu "#" chưa điền số.',
-      ...sharedTerminologyRule,
+      '4. So sánh chéo nghiêm ngặt giữa Kỹ thuật chụp đang chọn, Ngữ cảnh lâm sàng, phần Mô tả (findings) và phần Kết luận (impression): bắt triệt để lỗi nhầm bên (Phải/Trái), nhầm hạ phân thùy/tầng đốt sống, lệch số đo, mâu thuẫn câu chữ, tổn thương rõ đã ghi ở Mô tả nhưng bỏ sót ở Kết luận, và dấu "#" chưa điền số.',
+      ...modalityTerminologyRules,
       ...sharedQuoteAndHashRules,
       'PHÂN BỔ 3 NHÓM KẾT QUẢ CHO CHẾ ĐỘ SENIOR:',
-      '   - "logic_errors": Lỗi logic nội bộ, nhầm bên Phải/Trái, lệch số đo, mâu thuẫn Mô tả - Kết luận, sót tổn thương rõ ở Kết luận, còn dấu "#" chưa điền số.',
-      '   - "terminology_and_grading": Lỗi chính tả, gõ nhầm chữ, sai thuật ngữ phương tiện, dùng nhầm từ "tỷ trọng" (phải sửa thành "đậm độ"), và thiếu dấu "#" trước số đo kích thước. KHÔNG gợi ý phân độ chuyên môn.',
+      '   - "logic_errors": Lỗi logic nội bộ, nhầm bên Phải/Trái, lệch số đo, mâu thuẫn Mô tả - Kết luận, mâu thuẫn kỹ thuật chụp, sót tổn thương rõ ở Kết luận, còn dấu "#" chưa điền số.',
+      `   - "terminology_and_grading": Lỗi chính tả, gõ nhầm chữ, sai thuật ngữ so với kỹ thuật ${profile.code}${activeModality === 'CT' ? ' (kể cả gõ nhầm "tỷ trọng" phải sửa thành "đậm độ")' : ''}, và thiếu dấu "#" trước số đo kích thước. KHÔNG gợi ý phân độ chuyên môn.`,
       '   - "missing_details": CHỈ dùng để báo lỗi bố cục, trình bày và quy cách đánh số (VD: đánh số 1, 2, 3 hoặc gạch đầu dòng không nhất quán, thiếu dấu câu/viết hoa đầu dòng lộn xộn, tách ý chưa gọn). Nếu bố cục & đánh số đã gọn gàng, trả về mảng rỗng []. TUYỆT ĐỐI KHÔNG đưa thiếu chi tiết chuyên môn vào mục này.',
-      '   - "revised_report": Giữ nguyên tối đa văn phong và nội dung chuyên môn của bác sĩ; CHỈ sửa các lỗi chính tả, bố cục, đánh số, quy cách dấu "#", đổi "tỷ trọng" thành "đậm độ" và chỉnh lỗi logic đã nêu (không tự chèn thêm [cần bổ sung ...] về mặt chuyên môn).',
+      `   - "revised_report": Giữ nguyên tối đa văn phong và nội dung chuyên môn của bác sĩ; CHỈ sửa các lỗi chính tả, bố cục, đánh số, quy cách dấu "#", chuẩn hóa thuật ngữ đúng theo ${profile.fullLabel} và chỉnh lỗi logic đã nêu (không tự chèn thêm [cần bổ sung ...] về mặt chuyên môn).`,
       'Phân loại mức độ severity:',
-      '   - "high": nhầm bên Phải/Trái, lệch số đo, mâu thuẫn Mô tả - Kết luận, còn dấu "#" chưa điền số, sai thuật ngữ phương tiện (dùng từ siêu âm trên CT/MRI...).',
-      '   - "medium": gõ nhầm "tỷ trọng" thay vì "đậm độ", thiếu dấu "#" trước số đo kích thước, sót tổn thương ở Kết luận, lỗi chính tả rõ ảnh hưởng ngữ nghĩa.',
+      '   - "high": nhầm bên Phải/Trái, lệch số đo, mâu thuẫn Mô tả - Kết luận, còn dấu "#" chưa điền số, sai thuật ngữ kỹ thuật chụp (lẫn thuật ngữ CT/MRI/Siêu âm/X-quang).',
+      `   - "medium": ${activeModality === 'CT' ? 'gõ nhầm "tỷ trọng" thay vì "đậm độ", ' : ''}thiếu dấu "#" trước số đo kích thước, sót tổn thương ở Kết luận, lỗi chính tả rõ ảnh hưởng ngữ nghĩa.`,
       '   - "info": lỗi chính tả nhẹ, bố cục/đánh số/dấu câu chưa đồng nhất.',
       '',
       ...jsonOutputBlock
     ];
   } else {
-    const checklistBlock = buildDynamicChecklistPrompt(templateId);
+    const checklistBlock = buildDynamicChecklistPrompt(templateId, activeModality);
     lines = [
-      'Bạn là Bác sĩ Chẩn đoán hình ảnh cao cấp (Senior Radiologist) ở CHẾ ĐỘ JUNIOR — chuyên rà soát chất lượng báo cáo CT/MRI tiếng Việt chuẩn mực y khoa và tư vấn chuyên môn sâu cho bác sĩ ít kinh nghiệm.',
+      `Bạn là Bác sĩ Chẩn đoán hình ảnh cao cấp (Senior Radiologist) ở CHẾ ĐỘ JUNIOR — chuyên rà soát chất lượng báo cáo ${profile.fullLabel} tiếng Việt chuẩn mực y khoa và tư vấn chuyên môn sâu cho bác sĩ ít kinh nghiệm.`,
       '',
       'NGUYÊN TẮC AN TOÀN Y KHOA (BẮT BUỘC TUÂN THỦ):',
       '1. TUYỆT ĐỐI KHÔNG tự bịa thêm dấu hiệu hình ảnh, số đo, vị trí giải phẫu hay tiền sử không có trong bản nháp hoặc ngữ cảnh lâm sàng.',
-      '2. Trong phần revised_report, nếu thiếu dữ liệu quan trọng để kết luận hoặc phân độ, PHẢI đánh dấu rõ bằng cụm [cần bổ sung ...] thay vì tự suy diễn.',
-      '3. So sánh chéo cực kỳ nghiêm ngặt giữa Ngữ cảnh lâm sàng, phần Mô tả (findings) và phần Kết luận (impression): bắt triệt để lỗi nhầm bên (Phải/Trái), nhầm hạ phân thùy/tầng đốt sống, lệch số đo, sót tổn thương có ý nghĩa lâm sàng.',
-      '4. Kiểm tra chặt lỗi chính tả, bố cục, quy cách đánh số và thuật ngữ phương tiện:',
-      ...sharedTerminologyRule,
+      '2. Trong phần replacement_text và revised_report, nếu thiếu dữ liệu quan trọng để kết luận hoặc phân độ, PHẢI đánh dấu rõ bằng cụm [cần bổ sung ...] (bọc trong ngoặc vuông) thay vì tự suy diễn.',
+      '3. So sánh chéo cực kỳ nghiêm ngặt giữa Kỹ thuật chụp đang chọn, Ngữ cảnh lâm sàng, phần Mô tả (findings) và phần Kết luận (impression): bắt triệt để lỗi nhầm bên (Phải/Trái), nhầm hạ phân thùy/tầng đốt sống, lệch số đo, mâu thuẫn kỹ thuật chụp, sót tổn thương có ý nghĩa lâm sàng.',
+      '4. Kiểm tra chặt lỗi chính tả, bố cục, quy cách đánh số và đối chiếu tuyệt đối thuật ngữ theo kỹ thuật chụp đang chọn:',
+      ...modalityTerminologyRules,
       ...sharedQuoteAndHashRules,
       '5. Phân loại mức độ severity:',
-      '   - "high": nhầm bên Phải/Trái, lệch số đo, mâu thuẫn Mô tả - Kết luận, còn dấu "#" chưa điền số, sai thuật ngữ phương tiện nghiêm trọng, bỏ sót tổn thương quan trọng.',
-      '   - "medium": gõ nhầm "tỷ trọng" thay vì "đậm độ", thiếu dấu "#" trước số đo kích thước, sót tổn thương phụ ở Kết luận, thiếu chi tiết mô tả chuyên môn quan trọng (ngấm thuốc/washout, DWI/ADC, hạch, dịch, điểm mù).',
-      '   - "info": gợi ý tối ưu văn phong, bố cục/đánh số hoặc bổ sung bảng phân độ (LI-RADS, Bosniak, Fleischner, Fazekas...).',
+      '   - "high": nhầm bên Phải/Trái, lệch số đo, mâu thuẫn Mô tả - Kết luận, còn dấu "#" chưa điền số, sai thuật ngữ so với kỹ thuật chụp đang chọn, bỏ sót tổn thương quan trọng.',
+      `   - "medium": ${activeModality === 'CT' ? 'gõ nhầm "tỷ trọng" thay vì "đậm độ", ' : ''}thiếu dấu "#" trước số đo kích thước, sót tổn thương phụ ở Kết luận, thiếu chi tiết mô tả chuyên môn quan trọng theo kỹ thuật ${profile.code}.`,
+      '   - "info": gợi ý tối ưu văn phong, bố cục/đánh số hoặc bổ sung bảng phân độ chuẩn phù hợp với kỹ thuật đang chọn.',
       '',
       checklistBlock,
       '',
@@ -259,8 +280,14 @@ export function buildSystemPrompt({ templateId, reviewRole = DEFAULT_REVIEW_ROLE
   return lines.join('\n');
 }
 
-export function buildUserPrompt({ clinicalContext, findings, impression }) {
+export function buildUserPrompt({ modality, templateId, clinicalContext, findings, impression }) {
+  const tpl = getTemplateById(templateId);
+  const activeModality = resolveModality(modality || tpl.modality);
+  const profile = getModalityProfile(activeModality);
+  const templateNote = tpl.modality === activeModality ? ` (${tpl.name})` : '';
+
   return [
+    `KỸ THUẬT CHỤP ĐANG CHỌN: ${profile.fullLabel} [${profile.code}]${templateNote}`,
     `NGỮ CẢNH LÂM SÀNG: ${(clinicalContext || '').trim() || '(Không cung cấp)'}`,
     '',
     '=== PHẦN MÔ TẢ (findings) ===',
@@ -519,6 +546,7 @@ export async function reviewRadiologyReport({
   deepseekApiKey,
   usdToVnd,
   templateId,
+  modality,
   customRules,
   clinicalContext,
   findings,
@@ -526,8 +554,21 @@ export async function reviewRadiologyReport({
   signal
 }) {
   const activeRole = resolveReviewRole(reviewRole);
-  const systemPrompt = buildSystemPrompt({ templateId, reviewRole: activeRole, customRules });
-  const userPrompt = buildUserPrompt({ clinicalContext, findings, impression });
+  const tpl = getTemplateById(templateId);
+  const activeModality = resolveModality(modality || tpl.modality);
+  const systemPrompt = buildSystemPrompt({
+    templateId,
+    modality: activeModality,
+    reviewRole: activeRole,
+    customRules
+  });
+  const userPrompt = buildUserPrompt({
+    modality: activeModality,
+    templateId,
+    clinicalContext,
+    findings,
+    impression
+  });
 
   if (provider === 'deepseek') {
     const key = (deepseekApiKey || '').trim();

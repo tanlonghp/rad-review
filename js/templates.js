@@ -1,10 +1,112 @@
 /**
  * js/templates.js
- * Bộ mẫu báo cáo CT/MRI chuẩn văn phong Chẩn đoán hình ảnh Việt Nam
- * kèm Checklist & bảng phân độ động theo từng cơ quan để tối ưu token.
+ * Bộ mẫu báo cáo CĐHA (CT, MRI, Siêu âm, X-quang) chuẩn văn phong Việt Nam,
+ * hồ sơ thuật ngữ theo từng kỹ thuật chụp & Checklist động theo cơ quan để tối ưu token.
  *
  * Cách thêm mẫu mới: chỉ cần thêm 1 object mới vào mảng REPORT_TEMPLATES.
  */
+
+export const MODALITIES = {
+  CT: 'CT',
+  MRI: 'MRI',
+  US: 'US',
+  XR: 'XR'
+};
+
+export const MODALITY_PROFILES = {
+  CT: {
+    code: 'CT',
+    label: 'CT',
+    shortLabel: 'CT',
+    fullLabel: 'Cắt lớp vi tính (CT)',
+    preferredTerms:
+      'giảm đậm độ / đồng đậm độ / tăng đậm độ, trị số HU (Hounsfield), đậm độ dịch/mỡ/mô mềm/vôi/khí, thuốc cản quang (iod), ngấm thuốc cản quang theo các thì (không tiêm, động mạch, tĩnh mạch cửa, tĩnh mạch, muộn/bài tiết), thải thuốc (washout), cửa sổ nhu mô/trung thất/phổi/xương, kính mờ (GGO), đông đặc, sỏi cản quang.',
+    unitConvention:
+      'QUY ƯỚC TẠI ĐƠN VỊ CHO CT: Thuật ngữ chuẩn DUY NHẤT là "đậm độ" (KHÔNG dùng "tỷ trọng"/"tỉ trọng"). Nếu bản nháp ghi "tỷ trọng", BẮT BUỘC báo lỗi mức "medium" vào "terminology_and_grading" và đề xuất đổi thành "đậm độ"; tuyệt đối không dùng "tỷ trọng" trong gợi ý hay revised_report.',
+    forbiddenTerms:
+      'Thuật ngữ MRI ("tín hiệu", T1W/T2W/FLAIR/STIR/DWI/ADC/SWI/PD-FS, "hạn chế khuếch tán", "thuốc đối quang từ/Gadolinium"); thuật ngữ Siêu âm ("giảm âm", "tăng âm", "đồng âm", "trống âm", "hồi âm", "bóng cản âm", "tăng sáng phía sau", "Doppler"); thuật ngữ X-quang quy ước lệch ngữ cảnh.',
+    aiGuidance:
+      'Mọi nhận xét, gợi ý bổ sung, replacement_text và revised_report PHẢI dùng 100% thuật ngữ CT (đậm độ, HU, thuốc cản quang, các thì tiêm thuốc CT, cửa sổ CT). Không đòi hỏi đánh giá các chuỗi xung MRI hay dấu hiệu siêu âm như thể đang đọc trên phương tiện đó.',
+    fallbackGradings: ['LI-RADS / Bosniak (Bụng)', 'Fleischner / Lung-RADS (Ngực)', 'ASPECTS / Marshall / Fisher (Sọ)'],
+    fallbackChecklist: [
+      'Đối chiếu đúng thuật ngữ CT: dùng "đậm độ" (HU), ngấm thuốc cản quang theo các thì; bắt lỗi nếu dùng "tỷ trọng" hoặc nhầm sang từ MRI/Siêu âm.',
+      'Đánh giá đầy đủ vị trí giải phẫu (Phải/Trái), kích thước (có dấu "#"), đậm độ, bờ, tính chất ngấm thuốc cản quang (nếu có tiêm) và hiệu ứng choán chỗ.',
+      'Kiểm tra các cấu trúc lân cận, hạch vùng, dịch/khí tự do và các điểm mù giải phẫu trong trường chụp CT (cửa sổ xương, đáy phổi/rìa lát cắt).'
+    ]
+  },
+  MRI: {
+    code: 'MRI',
+    label: 'MRI',
+    shortLabel: 'MRI',
+    fullLabel: 'Cộng hưởng từ (MRI)',
+    preferredTerms:
+      'giảm tín hiệu / đồng tín hiệu / tăng tín hiệu / trống tín hiệu (flow void) trên từng chuỗi xung cụ thể (T1W, T2W, FLAIR, STIR, PD-FS, T2-FS, T1W-FS, DWI/ADC, SWI/T2*, in-phase/out-of-phase), hạn chế khuếch tán trên DWI/ADC, thuốc đối quang từ (Gadolinium), ngấm thuốc đối quang từ (đồng nhất, viền, nốt, màng não, động học thì động mạch/tĩnh mạch/muộn).',
+    unitConvention:
+      'QUY ƯỚC CHO MRI: Luôn mô tả theo "tín hiệu" gắn với tên chuỗi xung cụ thể (T1W, T2W, FLAIR, STIR, DWI/ADC, SWI...) và dùng "thuốc đối quang từ" (không gọi là "thuốc cản quang").',
+    forbiddenTerms:
+      'Thuật ngữ CT ("đậm độ", "tỷ trọng/tỉ trọng", trị số HU, "thuốc cản quang", "sỏi cản quang", "cửa sổ xương/nhu mô"); thuật ngữ Siêu âm ("giảm âm", "tăng âm", "đồng âm", "trống âm", "hồi âm", "bóng cản âm", "Doppler"); thuật ngữ X-quang ("đám mờ/quá sáng" mô tả nhu mô).',
+    aiGuidance:
+      'Mọi nhận xét, gợi ý bổ sung, replacement_text và revised_report PHẢI dùng 100% thuật ngữ MRI (tín hiệu trên từng chuỗi xung, DWI/ADC, SWI, thuốc đối quang từ). TUYỆT ĐỐI KHÔNG sửa sang "đậm độ" hay nhắc HU/thuốc cản quang của CT.',
+    fallbackGradings: ['Fazekas / MTA (Sọ não)', 'Pfirrmann / Modic / Meyerding (Cột sống)', 'PI-RADS / O-RADS / LI-RADS MRI / Stoller'],
+    fallbackChecklist: [
+      'Đối chiếu đúng thuật ngữ MRI: dùng "tín hiệu" trên từng chuỗi xung (T1W, T2W, FLAIR, STIR, PD-FS, DWI/ADC, SWI) và "thuốc đối quang từ"; bắt lỗi mức high nếu dùng "đậm độ/tỷ trọng" của CT hoặc "giảm âm/tăng âm" của siêu âm.',
+      'Đánh giá vị trí (Phải/Trái), kích thước (có dấu "#"), đặc điểm tín hiệu trên các chuỗi xung chính, hạn chế khuếch tán (DWI/ADC) và tính chất ngấm thuốc đối quang từ (nếu có tiêm).',
+      'Kiểm tra cấu trúc lân cận, chèn ép thần kinh/mạch máu và điểm mù trong trường chụp MRI.'
+    ]
+  },
+  US: {
+    code: 'US',
+    label: 'Siêu âm',
+    shortLabel: 'Siêu âm',
+    fullLabel: 'Siêu âm (Ultrasound)',
+    preferredTerms:
+      'trống âm (anechoic), giảm âm (hypoechoic), đồng âm (isoechoic), tăng âm (hyperechoic), hỗn hợp âm, cấu trúc hồi âm đồng nhất/không đồng nhất, bóng cản âm / bóng lưng (acoustic shadowing), tăng sáng / tăng âm phía sau (posterior acoustic enhancement), bờ đều/không đều, giới hạn rõ/không rõ, phổ Doppler màu / Doppler năng lượng / Doppler xung (tăng sinh mạch, RI, PI).',
+    unitConvention:
+      'QUY ƯỚC CHO SIÊU ÂM: Dùng chuẩn hệ thuật ngữ hồi âm (trống âm, giảm âm, đồng âm, tăng âm, hỗn hợp âm), bóng cản âm, tăng sáng phía sau và tín hiệu mạch trên Doppler màu/xung.',
+    forbiddenTerms:
+      'Thuật ngữ CT ("đậm độ", "tỷ trọng/tỉ trọng", HU, "ngấm thuốc cản quang", "thì động mạch/tĩnh mạch cửa", "cửa sổ xương"); thuật ngữ MRI ("tín hiệu T1W/T2W/FLAIR/STIR", "hạn chế khuếch tán DWI/ADC", "thuốc đối quang từ").',
+    aiGuidance:
+      'Mọi nhận xét, gợi ý bổ sung, replacement_text và revised_report PHẢI dùng 100% thuật ngữ siêu âm (hồi âm, bóng cản âm, tăng sáng phía sau, Doppler). KHÔNG bắt lỗi từ "giảm âm/tăng âm/trống âm" và KHÔNG gợi ý đổi sang "đậm độ" hay "tín hiệu".',
+    fallbackGradings: ['TI-RADS (Tuyến giáp)', 'BI-RADS (Tuyến vú)', 'O-RADS US (Phụ khoa)', 'Gan nhiễm mỡ độ I-III'],
+    fallbackChecklist: [
+      'Đối chiếu đúng thuật ngữ Siêu âm: dùng hồi âm (trống âm, giảm âm, đồng âm, tăng âm, hỗn hợp âm), bóng cản âm, tăng sáng phía sau, Doppler màu/xung; bắt lỗi mức high nếu dùng "đậm độ/tỷ trọng/ngấm thuốc" của CT hoặc "tín hiệu T1W/T2W" của MRI.',
+      'Mô tả đầy đủ vị trí (Phải/Trái), kích thước (có dấu "#"), bờ, cấu trúc hồi âm, bóng cản/tăng sáng sau và tình trạng tăng sinh mạch Doppler (nếu khảo sát).',
+      'Đánh giá dịch tự do, hạch lân cận và phân độ siêu âm tương ứng (TI-RADS, BI-RADS, O-RADS US...) nếu phù hợp.'
+    ]
+  },
+  XR: {
+    code: 'XR',
+    label: 'X-quang',
+    shortLabel: 'X-quang',
+    fullLabel: 'X-quang quy ước (X-ray)',
+    preferredTerms:
+      'đám mờ / nốt mờ / mờ thuần nhất / mờ không thuần nhất / tổn thương kẽ / tổn thương phế nang, hình quá sáng, góc sườn hoành tù/nhọn, chỉ số tim ngực (CTR), bóng trung thất, tràn dịch/tràn khí màng phổi, đường gãy xương, di lệch, ổ tiêu xương, đặc xương, hẹp khe khớp, gai xương, xơ xương dưới sụn, mức nước - hơi, liềm hơi dưới hoành, hình cản quang.',
+    unitConvention:
+      'QUY ƯỚC CHO X-QUANG: Mô tả theo đậm độ/bóng mờ - hình quá sáng trên phim X-quang quy ước, bờ tim/trung thất, góc sườn hoành, đường gãy xương/khe khớp, mức nước - hơi, hình cản quang.',
+    forbiddenTerms:
+      'Thuật ngữ chuyên biệt CT ("trị số HU", "ngấm thuốc cản quang thì động mạch/tĩnh mạch", "lát cắt mỏng/kính mờ GGO trên CT"); thuật ngữ MRI ("tín hiệu T1W/T2W/FLAIR/STIR", "DWI/ADC", "phù tủy xương trên STIR", "rách sụn chêm/ACL"); thuật ngữ Siêu âm ("giảm âm", "tăng âm", "trống âm", "bóng cản âm", "Doppler").',
+    aiGuidance:
+      'Mọi nhận xét, gợi ý bổ sung, replacement_text và revised_report PHẢI bám sát thuật ngữ và giới hạn khảo sát của X-quang quy ước. Không yêu cầu mô tả các cấu trúc hoặc đặc tính chỉ đánh giá được trên CT/MRI/Siêu âm.',
+    fallbackGradings: ['Kellgren-Lawrence (Thoái hóa khớp)', 'Chỉ số tim ngực (CTR)', 'Phân loại gãy xương (AO/Salter-Harris)'],
+    fallbackChecklist: [
+      'Đối chiếu đúng thuật ngữ X-quang quy ước (đám mờ, nốt mờ, hình quá sáng, góc sườn hoành, CTR, đường gãy xương, hẹp khe khớp, mức nước - hơi, hình cản quang); bắt lỗi mức high nếu dùng thuật ngữ MRI/Siêu âm hoặc động học thuốc CT.',
+      'Kiểm tra tính nhất quán bên Phải/Trái, vùng giải phẫu, kích thước (có dấu "#") và đối chiếu đầy đủ Mô tả – Kết luận.',
+      'Rà soát các điểm mù trên X-quang (đỉnh phổi, vùng sau tim, góc sườn hoành, vòm hoành, khung xương và phần mềm thành ngực/cạnh khớp).'
+    ]
+  }
+};
+
+export function resolveModality(modality) {
+  const normalized = String(modality || '').toUpperCase().trim();
+  if (Object.prototype.hasOwnProperty.call(MODALITY_PROFILES, normalized)) {
+    return normalized;
+  }
+  return MODALITIES.CT;
+}
+
+export function getModalityProfile(modality) {
+  return MODALITY_PROFILES[resolveModality(modality)];
+}
 
 export const REPORT_TEMPLATES = [
   {
@@ -157,6 +259,55 @@ export const REPORT_TEMPLATES = [
 - Cơ chế duỗi gối (gân cơ tứ đầu đùi, xương bánh chè, gân bánh chè): bình thường.
 - Dịch khớp: lượng sinh lý. Không thấy kén Baker vùng hố khoeo.`,
     impression: `- Hiện tại chưa thấy rách sụn chêm hay đứt dây chằng khớp gối trên phim MRI.`
+  },
+
+  {
+    id: 'us_abdomen',
+    name: 'Siêu âm Ổ bụng',
+    modality: 'US',
+    modalityBadge: 'SA Bụng',
+    gradingSystems: ['Gan nhiễm mỡ độ I-III', 'Ứ nước thận độ I-IV', 'Phân độ nang đơn thuần'],
+    checklistItems: [
+      'Thuật ngữ Siêu âm chuẩn: trống âm, giảm âm, đồng âm, tăng âm, hỗn hợp âm, bóng cản âm (bóng lưng), tăng sáng phía sau, Doppler màu/xung; KHÔNG dùng "đậm độ/tỷ trọng/ngấm thuốc" của CT hay "tín hiệu" của MRI.',
+      'Gan: kích thước, bờ, cấu trúc hồi âm (nhiễm mỡ/thô), tổn thương khu trú (hạ phân thùy, kích thước, hồi âm, mạch Doppler), tĩnh mạch cửa.',
+      'Đường mật trong/ngoài gan (đường kính ống mật chủ), túi mật (bề dày thành, sỏi có bóng cản âm, polyp).',
+      'Tụy, lách, thận hai bên (kích thước, phân biệt tủy - vỏ, sỏi, ứ nước độ I-IV), bàng quang, tuyến tiền liệt/tử cung - phần phụ.',
+      'Dịch tự do ổ bụng (khoang Morison, rãnh đại tràng, túi cùng Douglas), khoang màng phổi hai bên và hạch ổ bụng.'
+    ],
+    defaultContext: 'Siêu âm ổ bụng tổng quát',
+    findings:
+`- Gan: kích thước bình thường, bờ đều, nhu mô hồi âm đồng nhất, không thấy tổn thương khu trú. Tĩnh mạch cửa không giãn, không thấy huyết khối.
+- Đường mật trong và ngoài gan: không giãn, không thấy sỏi. Túi mật: kích thước bình thường, thành không dày, không thấy sỏi hay polyp.
+- Tụy: kích thước bình thường, nhu mô hồi âm đồng nhất, ống tụy không giãn.
+- Lách: kích thước bình thường, nhu mô hồi âm đồng nhất.
+- Thận hai bên: kích thước bình thường, phân biệt tủy - vỏ rõ, đài bể thận không giãn, không thấy sỏi.
+- Bàng quang: nước tiểu trong, thành đều không dày, không thấy sỏi.
+- Ổ bụng: không thấy dịch tự do ổ bụng, không thấy dịch màng phổi hai bên.`,
+    impression: `- Hiện tại chưa thấy hình ảnh bất thường các tạng ổ bụng trên siêu âm.`
+  },
+
+  {
+    id: 'xr_chest',
+    name: 'X-quang Ngực thẳng',
+    modality: 'XR',
+    modalityBadge: 'XQ Ngực',
+    gradingSystems: ['Chỉ số tim ngực (CTR)', 'Phân loại mức độ tràn dịch / tràn khí màng phổi'],
+    checklistItems: [
+      'Thuật ngữ X-quang chuẩn: đám mờ, nốt mờ, mờ thuần nhất/không thuần nhất, hình quá sáng, đường mờ phổi, góc sườn hoành tù/nhọn, chỉ số tim ngực (CTR); KHÔNG dùng thuật ngữ MRI ("tín hiệu"), Siêu âm ("giảm âm/tăng âm") hay CT động học thuốc.',
+      'Đánh giá hai trường phổi (đỉnh, giữa, đáy phổi Phải/Trái), rốn phổi, dấu hiệu bóng mờ (silhouette sign) và phế quản hơi.',
+      'Màng phổi hai bên: góc sườn hoành, đường cong Damoiseau (tràn dịch), đường lá tạng & mất vân phổi ngoại vi (tràn khí).',
+      'Tim - trung thất: chỉ số tim ngực (CTR < 0,5), vị trí khí quản, quai động mạch chủ, rốn phổi.',
+      'Điểm mù X-quang ngực: đỉnh phổi, vùng sau tim, vùng dưới vòm hoành (liềm hơi), khung xương lồng ngực (xương sườn, xương đòn) và phần mềm thành ngực.'
+    ],
+    defaultContext: 'X-quang tim phổi thẳng (tư thế đứng PA)',
+    findings:
+`- Hai trường phổi: sáng đều, không thấy đám mờ khu trú hay nốt mờ bất thường.
+- Rốn phổi hai bên: kích thước và hình thái bình thường.
+- Màng phổi hai bên: các góc sườn hoành nhọn, không thấy tràn dịch hay tràn khí màng phổi.
+- Tim và trung thất: bóng tim không to (chỉ số tim ngực < 0,5), trung thất cân đối, khí quản ở đường giữa.
+- Vòm hoành hai bên: đều, không thấy liềm hơi dưới hoành.
+- Khung xương lồng ngực và phần mềm thành ngực: chưa thấy bất thường.`,
+    impression: `- Hiện tại chưa thấy tổn thương nhu mô phổi hay tràn dịch, tràn khí màng phổi trên phim X-quang ngực thẳng.`
   }
 ];
 
@@ -403,14 +554,30 @@ export function getTemplateById(id) {
   return REPORT_TEMPLATES.find((t) => t.id === id) || REPORT_TEMPLATES[0];
 }
 
-export function buildDynamicChecklistPrompt(templateId) {
+export function buildDynamicChecklistPrompt(templateId, modality) {
   const tpl = getTemplateById(templateId);
-  const gradings = tpl.gradingSystems.join(', ');
-  const items = tpl.checklistItems.map((item, idx) => `${idx + 1}. ${item}`).join('\n');
+  const activeModality = resolveModality(modality || tpl.modality);
+  const profile = getModalityProfile(activeModality);
+
+  if (tpl.modality === activeModality) {
+    const gradings = tpl.gradingSystems.join(', ');
+    const items = tpl.checklistItems.map((item, idx) => `${idx + 1}. ${item}`).join('\n');
+    return [
+      `MẪU CƠ QUAN & KỸ THUẬT ĐANG CHỌN: ${tpl.name} — Kỹ thuật: ${profile.fullLabel} (${profile.code})`,
+      `BẢNG PHÂN ĐỘ ƯU TIÊN ÁP DỤNG (nếu đủ dữ liệu): ${gradings}`,
+      `CHECKLIST CHUYÊN KHOA CẦN RÀ SOÁT:`,
+      items
+    ].join('\n');
+  }
+
+  // Trường hợp bác sĩ đổi Kỹ thuật chụp khác với mẫu cơ quan đang chọn (VD: chọn kỹ thuật MRI khi mẫu đang để CT Bụng)
+  const gradings = profile.fallbackGradings.join(', ');
+  const items = profile.fallbackChecklist.map((item, idx) => `${idx + 1}. ${item}`).join('\n');
   return [
-    `MẪU CƠ QUAN ĐANG CHỌN: ${tpl.name} (Phương tiện: ${tpl.modality})`,
-    `BẢNG PHÂN ĐỘ ƯU TIÊN ÁP DỤNG (nếu đủ dữ liệu): ${gradings}`,
-    `CHECKLIST CHUYÊN KHOA CẦN RÀ SOÁT:`,
+    `KỸ THUẬT CHỤP ĐANG CHỌN (ƯU TIÊN TUYỆT ĐỐI): ${profile.fullLabel} (${profile.code})`,
+    `LƯU Ý: Bác sĩ đã chọn kỹ thuật ${profile.fullLabel} (khác phương tiện của mẫu "${tpl.name}"), do đó BẮT BUỘC nhận xét, kiểm tra và dùng thuật ngữ hoàn toàn theo ${profile.fullLabel}.`,
+    `BẢNG PHÂN ĐỘ THAM KHẢO THEO KỸ THUẬT (nếu đủ dữ liệu): ${gradings}`,
+    `CHECKLIST RÀ SOÁT THEO KỸ THUẬT ${profile.code}:`,
     items
   ].join('\n');
 }

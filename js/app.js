@@ -12,8 +12,15 @@ import {
   SAMPLE_ERROR_CASE,
   DEMO_REVIEW_RESULT,
   DEMO_REVIEW_RESULT_SENIOR,
-  getTemplateById
+  getTemplateById,
+  getModalityProfile,
+  resolveModality
 } from './templates.js';
+
+import {
+  DraftEditor,
+  findBracketPlaceholders
+} from './editor.js';
 
 import {
   loadAbbreviations,
@@ -83,13 +90,23 @@ const state = {
   },
   isReviewing: false,
   abortController: null,
-  saveTimer: null
+  saveTimer: null,
+  abbrSearchQuery: '',
+  pendingCopyWarning: null,
+  placeholderJumpIndex: 0
 };
 
-function createEmptyDraft(templateId = 'ct_abdomen') {
+const editors = {
+  findings: null,
+  impression: null
+};
+
+function createEmptyDraft(templateId = 'ct_abdomen', modality = null) {
+  const tpl = getTemplateById(templateId);
   return {
     id: `case_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-    templateId,
+    templateId: tpl.id,
+    modality: resolveModality(modality || tpl.modality),
     clinicalContext: '',
     findings: '',
     impression: '',
@@ -116,8 +133,8 @@ function cacheDom() {
     'btnToggleQueue', 'queueCountBadge', 'btnThemeToggle', 'btnOpenSettings',
     'queueBar', 'btnHoldAndNew', 'btnCloseQueue', 'queueList',
     'mobileIssueBadge',
-    'clinicalContext', 'btnLoadSample', 'btnHoldCase', 'btnClearEditor',
-    'saveStatus',
+    'modalitySelect', 'clinicalContext', 'btnLoadSample', 'btnHoldCase', 'btnClearEditor',
+    'btnDraftPlaceholders', 'draftPlaceholderCount', 'saveStatus',
     'findingsInput', 'impressionInput',
     'btnCopyDraft', 'btnUndo', 'btnRedo', 'btnReviewAI',
     'reviewStatusPill', 'lastTokenText', 'sessionCostText', 'reviewBody',
@@ -125,15 +142,19 @@ function cacheDom() {
     'reviewLoadingState', 'loadingTitle', 'loadingSubtitle',
     'reviewErrorState', 'reviewErrorMessage', 'btnDismissError', 'btnErrorOpenSettings', 'btnErrorRunDemo',
     'reviewResults', 'reviewSummaryBanner',
-    'countLogic', 'listLogic',
-    'titleCardTerminology', 'countTerminology', 'listTerminology',
-    'titleCardMissing', 'countMissing', 'listMissing',
+    'btnApplyAllLogic', 'countLogic', 'listLogic',
+    'titleCardTerminology', 'btnApplyAllTerminology', 'countTerminology', 'listTerminology',
+    'titleCardMissing', 'btnApplyAllMissing', 'countMissing', 'listMissing',
     'btnCopyRIS', 'btnApplyRevised', 'revisedFindings', 'revisedImpression',
     'settingsModal', 'btnCloseSettings', 'btnSaveSettings',
     'geminiModelSelect', 'geminiApiKey', 'deepseekApiKey', 'usdToVndRate', 'settingsSessionSummary', 'btnResetStats',
     'customRulesInput',
-    'newAbbrKey', 'newAbbrValue', 'btnAddAbbr', 'abbrTableBody', 'btnResetAbbr',
+    'newAbbrKey', 'newAbbrValue', 'btnAddAbbr',
+    'abbrSearchInput', 'btnSearchAbbr', 'btnClearAbbrSearch', 'abbrSearchMeta',
+    'abbrTableBody', 'btnResetAbbr',
     'checklistModal', 'checklistModalTitle', 'checklistModalBody', 'btnCloseChecklist', 'btnCloseChecklistFooter',
+    'copyWarningModal', 'copyWarningTitle', 'copyWarningMessage', 'copyWarningList', 'copyWarningExtraNote',
+    'btnCloseCopyWarning', 'btnCopyWarningForce', 'btnCopyWarningFix',
     'toastContainer'
   ];
 
@@ -185,53 +206,13 @@ function findQuoteRange(text, quote) {
   return null;
 }
 
-function getTextareaForSection(section) {
-  return section === 'impression' ? dom.impressionInput : dom.findingsInput;
+function getEditorForSection(section) {
+  return section === 'impression' ? editors.impression : editors.findings;
 }
 
-function measureTextOffsetTop(textarea, charIndex) {
-  const cs = getComputedStyle(textarea);
-  const mirror = document.createElement('div');
-  mirror.style.position = 'fixed';
-  mirror.style.top = '-99999px';
-  mirror.style.left = '-99999px';
-  mirror.style.visibility = 'hidden';
-  mirror.style.pointerEvents = 'none';
-  mirror.style.whiteSpace = 'pre-wrap';
-  mirror.style.overflowWrap = 'break-word';
-  mirror.style.wordWrap = 'break-word';
-  mirror.style.boxSizing = 'border-box';
-  mirror.style.width = `${textarea.clientWidth}px`;
-  mirror.style.fontFamily = cs.fontFamily;
-  mirror.style.fontSize = cs.fontSize;
-  mirror.style.fontWeight = cs.fontWeight;
-  mirror.style.lineHeight = cs.lineHeight;
-  mirror.style.letterSpacing = cs.letterSpacing;
-  mirror.style.paddingTop = cs.paddingTop;
-  mirror.style.paddingRight = cs.paddingRight;
-  mirror.style.paddingBottom = '0';
-  mirror.style.paddingLeft = cs.paddingLeft;
-  mirror.style.tabSize = cs.tabSize;
-
-  mirror.textContent = (textarea.value || '').slice(0, charIndex);
-  const marker = document.createElement('span');
-  marker.textContent = '\u200b';
-  mirror.appendChild(marker);
-
-  document.body.appendChild(mirror);
-  const top = marker.offsetTop;
-  mirror.remove();
-  return top;
-}
-
-function selectRangeInTextarea(textarea, start, end) {
-  if (!textarea) return;
-  const offsetTop = measureTextOffsetTop(textarea, start);
-  const targetScrollTop = Math.max(0, offsetTop - textarea.clientHeight / 2 + 16);
-
-  textarea.focus({ preventScroll: true });
-  textarea.setSelectionRange(start, end);
-  textarea.scrollTo({ top: targetScrollTop, behavior: 'smooth' });
+function selectRangeInEditor(editor, start, end) {
+  if (!editor) return;
+  editor.selectAndScrollToRange(start, end);
 }
 
 function selectIssueInEditor(issue) {
@@ -240,14 +221,66 @@ function selectIssueInEditor(issue) {
   const edit = applied ? getApplicableEdit(issue) : null;
   const targetSection = applied && edit ? edit.targetSection : issue.section;
   const searchQuote = applied && edit ? edit.text : issue.exact_quote;
-  const textarea = getTextareaForSection(targetSection);
-  const range = findQuoteRange(textarea.value || '', searchQuote);
+  const editor = getEditorForSection(targetSection);
+  const range = findQuoteRange(editor.value || '', searchQuote);
   if (!range) {
-    textarea.focus();
+    editor.focus();
     return false;
   }
 
-  selectRangeInTextarea(textarea, range.start, range.end);
+  selectRangeInEditor(editor, range.start, range.end);
+  return true;
+}
+
+function findBracketPlaceholdersInReport(findingsText, impressionText) {
+  const results = [];
+  for (const match of findBracketPlaceholders(findingsText)) {
+    results.push({ section: 'findings', ...match });
+  }
+  for (const match of findBracketPlaceholders(impressionText)) {
+    results.push({ section: 'impression', ...match });
+  }
+  return results;
+}
+
+function updateDraftPlaceholderBadge() {
+  const placeholders = findBracketPlaceholdersInReport(
+    state.draft.findings || '',
+    state.draft.impression || ''
+  );
+  const count = placeholders.length;
+  if (dom.draftPlaceholderCount) {
+    dom.draftPlaceholderCount.textContent = String(count);
+  }
+  if (dom.btnDraftPlaceholders) {
+    dom.btnDraftPlaceholders.classList.toggle('hidden', count === 0);
+    dom.btnDraftPlaceholders.title =
+      count > 0
+        ? `Còn ${count} phần [...] cần bổ sung hoặc xóa — bấm để nhảy tới vị trí tiếp theo`
+        : '';
+  }
+  if (count === 0) {
+    state.placeholderJumpIndex = 0;
+  }
+}
+
+function jumpToDraftPlaceholder(specificItem = null) {
+  const placeholders = findBracketPlaceholdersInReport(
+    editors.findings?.value || '',
+    editors.impression?.value || ''
+  );
+  if (placeholders.length === 0) return false;
+
+  const target = specificItem || placeholders[state.placeholderJumpIndex % placeholders.length];
+  if (!specificItem) {
+    state.placeholderJumpIndex = (state.placeholderJumpIndex + 1) % placeholders.length;
+  }
+
+  if (window.innerWidth <= 960) {
+    setMobilePane('editor');
+  }
+  const editor = getEditorForSection(target.section);
+  selectRangeInEditor(editor, target.start, target.end);
   return true;
 }
 
@@ -303,9 +336,11 @@ function loadPersistedState() {
     if (rawDraft) {
       const parsed = JSON.parse(rawDraft);
       if (parsed && typeof parsed === 'object') {
+        const tpl = getTemplateById(parsed.templateId);
         state.draft = {
-          ...createEmptyDraft(),
+          ...createEmptyDraft(tpl.id, parsed.modality || tpl.modality),
           ...parsed,
+          modality: resolveModality(parsed.modality || tpl.modality),
           dismissedIssueIds: Array.isArray(parsed.dismissedIssueIds) ? parsed.dismissedIssueIds : [],
           appliedIssueIds: Array.isArray(parsed.appliedIssueIds) ? parsed.appliedIssueIds : []
         };
@@ -488,14 +523,27 @@ function populateTemplateSelect() {
   updateChecklistBadge();
 }
 
+function getActiveDraftModality() {
+  const tpl = getTemplateById(state.draft.templateId);
+  return resolveModality(state.draft.modality || tpl.modality);
+}
+
 function updateChecklistBadge() {
   const tpl = getTemplateById(state.draft.templateId);
+  const activeModality = getActiveDraftModality();
+  const profile = getModalityProfile(activeModality);
   const isSenior = resolveReviewRole(state.settings.reviewRole) === REVIEW_ROLES.SENIOR;
-  dom.checklistBadgeText.textContent = `Checklist: ${tpl.modalityBadge}`;
+  const matchesTemplate = tpl.modality === activeModality;
+
+  dom.checklistBadgeText.textContent = matchesTemplate
+    ? `Checklist: ${tpl.modalityBadge}`
+    : `Checklist: ${profile.shortLabel}`;
   dom.btnViewChecklist.classList.toggle('is-inactive', isSenior);
+
+  const gradingList = matchesTemplate ? tpl.gradingSystems : profile.fallbackGradings;
   dom.btnViewChecklist.title = isSenior
-    ? `Checklist chuyên khoa (${tpl.gradingSystems.join(', ')}) — chỉ gửi kèm AI ở chế độ Junior`
-    : `Xem checklist & phân độ sẽ gửi kèm AI ở chế độ Junior (${tpl.gradingSystems.join(', ')})`;
+    ? `Checklist chuyên khoa (${gradingList.join(', ')}) — chỉ gửi kèm AI ở chế độ Junior; kỹ thuật đối chiếu: ${profile.fullLabel}`
+    : `Xem checklist & phân độ gửi kèm AI ở chế độ Junior (${profile.fullLabel}: ${gradingList.join(', ')})`;
 }
 
 // ============================================================================
@@ -503,10 +551,10 @@ function updateChecklistBadge() {
 // ============================================================================
 const HISTORY_COMMIT_DELAY_MS = 450;
 
-function getFieldElement(fieldKey) {
+function getFieldAdapter(fieldKey) {
   if (fieldKey === 'clinicalContext') return dom.clinicalContext;
-  if (fieldKey === 'impression') return dom.impressionInput;
-  if (fieldKey === 'findings') return dom.findingsInput;
+  if (fieldKey === 'impression') return editors.impression;
+  if (fieldKey === 'findings') return editors.findings;
   return null;
 }
 
@@ -520,16 +568,16 @@ function getActiveEditorFieldKey() {
 
 function captureHistorySnapshot(preferredField = null) {
   const activeField = preferredField || getActiveEditorFieldKey();
-  const activeEl = getFieldElement(activeField);
-  const hasSelection = activeEl && typeof activeEl.selectionStart === 'number';
+  const activeAdapter = getFieldAdapter(activeField);
+  const hasSelection = activeAdapter && typeof activeAdapter.selectionStart === 'number';
   return {
     clinicalContext: state.draft.clinicalContext || '',
     findings: state.draft.findings || '',
     impression: state.draft.impression || '',
     appliedIssueIds: Array.isArray(state.draft.appliedIssueIds) ? [...state.draft.appliedIssueIds] : [],
     activeField,
-    selectionStart: hasSelection ? activeEl.selectionStart : null,
-    selectionEnd: hasSelection ? activeEl.selectionEnd : null
+    selectionStart: hasSelection ? activeAdapter.selectionStart : null,
+    selectionEnd: hasSelection ? activeAdapter.selectionEnd : null
   };
 }
 
@@ -640,12 +688,14 @@ function restoreHistorySnapshot(targetSnapshot, previousSnapshot) {
     : [];
 
   dom.clinicalContext.value = state.draft.clinicalContext;
-  dom.findingsInput.value = state.draft.findings;
-  dom.impressionInput.value = state.draft.impression;
+  editors.findings.value = state.draft.findings;
+  editors.impression.value = state.draft.impression;
 
   updateResolvedIssueCards();
   syncAppliedIssueCardsUI();
   updateIssueCounts();
+  updateApplyAllButtons();
+  updateDraftPlaceholderBadge();
   updateHistoryButtons();
   saveDraftNow();
 
@@ -663,18 +713,18 @@ function restoreHistorySnapshot(targetSnapshot, previousSnapshot) {
     focusField = targetSnapshot.activeField;
   }
 
-  const targetEl = getFieldElement(focusField);
-  if (targetEl) {
-    targetEl.focus({ preventScroll: false });
+  const targetAdapter = getFieldAdapter(focusField);
+  if (targetAdapter) {
+    targetAdapter.focus({ preventScroll: false });
     if (
       focusField === targetSnapshot.activeField &&
       typeof targetSnapshot.selectionStart === 'number' &&
       typeof targetSnapshot.selectionEnd === 'number'
     ) {
-      const maxLen = targetEl.value.length;
+      const maxLen = targetAdapter.value.length;
       const start = Math.max(0, Math.min(targetSnapshot.selectionStart, maxLen));
       const end = Math.max(0, Math.min(targetSnapshot.selectionEnd, maxLen));
-      targetEl.setSelectionRange(start, end);
+      targetAdapter.setSelectionRange(start, end);
     }
   }
 }
@@ -713,12 +763,20 @@ function performRedo() {
 }
 
 function syncDraftToInputs() {
-  dom.templateSelect.value = state.draft.templateId || 'ct_abdomen';
+  const tpl = getTemplateById(state.draft.templateId);
+  const activeModality = resolveModality(state.draft.modality || tpl.modality);
+  state.draft.modality = activeModality;
+
+  dom.templateSelect.value = tpl.id;
+  if (dom.modalitySelect) {
+    dom.modalitySelect.value = activeModality;
+  }
   dom.clinicalContext.value = state.draft.clinicalContext || '';
-  dom.findingsInput.value = state.draft.findings || '';
-  dom.impressionInput.value = state.draft.impression || '';
+  editors.findings.value = state.draft.findings || '';
+  editors.impression.value = state.draft.impression || '';
 
   updateChecklistBadge();
+  updateDraftPlaceholderBadge();
 
   if (state.draft.aiResult) {
     renderReviewResults(
@@ -747,12 +805,15 @@ function renderQueue() {
   dom.queueList.innerHTML = state.queue
     .map((item) => {
       const tpl = getTemplateById(item.templateId);
+      const itemMod = resolveModality(item.modality || tpl.modality);
+      const badgeLabel =
+        tpl.modality === itemMod ? tpl.modalityBadge : getModalityProfile(itemMod).shortLabel;
       const title = (item.clinicalContext || '').trim() || '(Chưa nhập ngữ cảnh lâm sàng)';
       const snippet = (item.impression || item.findings || '').trim().slice(0, 60) || 'Chưa có nội dung';
       return `
         <div class="queue-item" data-queue-id="${escapeHtml(item.id)}" title="Bấm để mở lại ca này">
           <div class="queue-item-top">
-            <span class="queue-item-mod">${escapeHtml(tpl.modalityBadge)}</span>
+            <span class="queue-item-mod">${escapeHtml(badgeLabel)}</span>
             <button type="button" class="queue-item-del" data-delete-queue="${escapeHtml(item.id)}" title="Xóa khỏi hàng đợi">✕</button>
           </div>
           <div class="queue-item-ctx">${escapeHtml(title)}</div>
@@ -777,7 +838,7 @@ function holdCurrentCaseAndStartNew() {
     showToast('Bản nháp hiện đang trống.', 'warning');
   }
 
-  state.draft = createEmptyDraft(state.draft.templateId);
+  state.draft = createEmptyDraft(state.draft.templateId, state.draft.modality);
   saveDraftNow();
   syncDraftToInputs();
   resetHistory('clinicalContext');
@@ -797,9 +858,11 @@ function switchToQueuedCase(caseId) {
     state.queue.unshift(currentSnapshot);
   }
 
+  const targetTpl = getTemplateById(targetCase.templateId);
   state.draft = {
-    ...createEmptyDraft(),
+    ...createEmptyDraft(targetTpl.id, targetCase.modality || targetTpl.modality),
     ...targetCase,
+    modality: resolveModality(targetCase.modality || targetTpl.modality),
     dismissedIssueIds: Array.isArray(targetCase.dismissedIssueIds) ? targetCase.dismissedIssueIds : [],
     appliedIssueIds: Array.isArray(targetCase.appliedIssueIds) ? targetCase.appliedIssueIds : []
   };
@@ -836,6 +899,7 @@ function resetReviewPanelToEmpty() {
   dom.reviewStatusPill.className = 'status-pill idle';
   dom.mobileIssueBadge.classList.add('hidden');
   dom.lastTokenText.textContent = 'Chưa có lượt duyệt';
+  updateApplyAllButtons();
   setReviewViewState('empty');
 }
 
@@ -851,12 +915,12 @@ function updateStatsBar(lastUsage) {
 async function runAIReview() {
   if (state.isReviewing) return;
 
-  const findings = dom.findingsInput.value.trim();
-  const impression = dom.impressionInput.value.trim();
+  const findings = editors.findings.value.trim();
+  const impression = editors.impression.value.trim();
 
   if (!findings && !impression) {
     showToast('Vui lòng nhập nội dung Mô tả hoặc Kết luận trước khi rà soát.', 'warning');
-    dom.findingsInput.focus();
+    editors.findings.focus();
     return;
   }
 
@@ -867,6 +931,7 @@ async function runAIReview() {
 
   state.isReviewing = true;
   dom.btnReviewAI.disabled = true;
+  dom.btnReviewAI.classList.add('is-loading');
   dom.reviewErrorState.classList.add('hidden');
   setReviewViewState('loading');
 
@@ -879,10 +944,16 @@ async function runAIReview() {
     : (MODEL_CATALOG[activeGeminiModel]?.label || activeGeminiModel);
 
   const tpl = getTemplateById(state.draft.templateId);
-  dom.loadingTitle.textContent = `Đang rà soát (${isSenior ? 'Senior' : 'Junior'}) bằng ${activeModelLabel}...`;
+  const activeModality = getActiveDraftModality();
+  const profile = getModalityProfile(activeModality);
+  const matchesTemplate = tpl.modality === activeModality;
+
+  dom.loadingTitle.textContent = `Đang rà soát (${isSenior ? 'Senior' : 'Junior'} • ${profile.shortLabel}) bằng ${activeModelLabel}...`;
   dom.loadingSubtitle.textContent = isSenior
-    ? `Chế độ Senior • Rà soát nhanh chính tả, bố cục, quy cách đánh số, "đậm độ" & logic (${tpl.modalityBadge})`
-    : `Chế độ Junior • Áp dụng checklist chuyên sâu ${tpl.name} (${tpl.gradingSystems.join(', ')})`;
+    ? `Chế độ Senior • Đối chiếu thuật ngữ ${profile.fullLabel}, soát chính tả, bố cục, quy cách & logic`
+    : matchesTemplate
+      ? `Chế độ Junior • Đối chiếu ${profile.fullLabel} & checklist ${tpl.name} (${tpl.gradingSystems.join(', ')})`
+      : `Chế độ Junior • Đối chiếu thuật ngữ & checklist chuyên khoa theo ${profile.fullLabel}`;
 
   dom.reviewStatusPill.textContent = 'Đang phân tích...';
   dom.reviewStatusPill.className = 'status-pill loading';
@@ -906,6 +977,7 @@ async function runAIReview() {
       deepseekApiKey: state.settings.deepseekApiKey,
       usdToVnd: state.settings.usdToVnd,
       templateId: state.draft.templateId,
+      modality: activeModality,
       customRules: state.settings.customRules,
       clinicalContext: state.draft.clinicalContext,
       findings: state.draft.findings,
@@ -928,7 +1000,7 @@ async function runAIReview() {
     saveDraftNow();
 
     renderReviewResults(result, usage, false, activeRole);
-    showToast(`Hoàn tất rà soát AI (chế độ ${isSenior ? 'Senior' : 'Junior'})!`);
+    showToast(`Hoàn tất rà soát AI (${isSenior ? 'Senior' : 'Junior'} • ${profile.shortLabel})!`);
   } catch (err) {
     if (err.name === 'AbortError') return;
     dom.reviewErrorMessage.textContent = err.message || 'Đã xảy ra lỗi khi gọi API.';
@@ -939,6 +1011,7 @@ async function runAIReview() {
   } finally {
     state.isReviewing = false;
     dom.btnReviewAI.disabled = false;
+    dom.btnReviewAI.classList.remove('is-loading');
     state.abortController = null;
   }
 }
@@ -949,8 +1022,8 @@ async function runAIReview() {
 function runDemoSimulation() {
   // Nếu ô soạn thảo đang trống hoặc khác ca mẫu, tự nạp ca mẫu để exact_quote khớp 100%
   const matchesSample =
-    dom.findingsInput.value.includes('khối giảm âm') &&
-    dom.impressionInput.value.includes('Khối u gan trái');
+    editors.findings.value.includes('khối giảm âm') &&
+    editors.impression.value.includes('Khối u gan trái');
 
   if (!matchesSample) {
     loadSampleErrorCase(true);
@@ -1051,6 +1124,161 @@ function syncAppliedIssueCardsUI() {
   }
 }
 
+function formatBracketTagsHtml(text) {
+  return escapeHtml(text || '').replace(
+    /(\[[^\]\n]*\])/g,
+    '<span class="missing-token-tag">$1</span>'
+  );
+}
+
+function getPendingApplicableIssues(groupKey) {
+  const items = state.issuesByGroup[groupKey] || [];
+  return items.filter(
+    (item) => !isIssueApplied(item.id) && !isIssueDismissed(item.id) && Boolean(getApplicableEdit(item))
+  );
+}
+
+function updateApplyAllButtons() {
+  const configs = [
+    { key: 'logic', btn: dom.btnApplyAllLogic },
+    { key: 'terminology', btn: dom.btnApplyAllTerminology },
+    { key: 'missing', btn: dom.btnApplyAllMissing }
+  ];
+
+  for (const { key, btn } of configs) {
+    if (!btn) continue;
+    const items = state.issuesByGroup[key] || [];
+    const applicableItems = items.filter((item) => Boolean(getApplicableEdit(item)));
+    const pendingItems = getPendingApplicableIssues(key);
+    const appliedCount = items.filter((item) => isIssueApplied(item.id)).length;
+
+    if (applicableItems.length === 0) {
+      btn.classList.add('hidden');
+      continue;
+    }
+
+    if (pendingItems.length > 0) {
+      btn.classList.remove('hidden', 'applied');
+      btn.disabled = false;
+      btn.textContent = `Apply all (${pendingItems.length})`;
+      btn.title = `Áp dụng tất cả ${pendingItems.length} gợi ý còn lại trong mục này vào bản nháp`;
+    } else if (appliedCount > 0) {
+      btn.classList.remove('hidden');
+      btn.classList.add('applied');
+      btn.disabled = true;
+      btn.textContent = '✓ Đã áp dụng';
+      btn.title = 'Tất cả gợi ý khả dụng trong mục này đã được áp dụng';
+    } else {
+      btn.classList.add('hidden');
+    }
+  }
+}
+
+function applyAllInGroup(groupKey) {
+  const pendingItems = getPendingApplicableIssues(groupKey);
+  if (pendingItems.length === 0) {
+    showToast('Không còn gợi ý nào cần áp dụng trong mục này.', 'warning');
+    return;
+  }
+
+  const working = {
+    findings: editors.findings.value || '',
+    impression: editors.impression.value || ''
+  };
+  const appliedNow = [];
+  let skipped = 0;
+  let lastChanged = null;
+  let insertedPlaceholderTarget = null;
+
+  for (const issue of pendingItems) {
+    const edit = getApplicableEdit(issue);
+    if (!edit) continue;
+    const fieldKey = edit.targetSection === 'impression' ? 'impression' : 'findings';
+    const currentText = working[fieldKey];
+
+    let nextText = currentText;
+    let changeStart = 0;
+    let changeEnd = 0;
+
+    if (edit.action === 'replace') {
+      const range = findQuoteRange(currentText, issue.exact_quote);
+      if (!range) {
+        skipped += 1;
+        continue;
+      }
+      nextText = currentText.slice(0, range.start) + edit.text + currentText.slice(range.end);
+      changeStart = range.start;
+      changeEnd = range.start + edit.text.length;
+    } else {
+      const trimmed = currentText.replace(/\s+$/, '');
+      if (!trimmed) {
+        nextText = edit.text;
+        changeStart = 0;
+        changeEnd = edit.text.length;
+      } else {
+        nextText = `${trimmed}\n${edit.text}`;
+        changeStart = trimmed.length + 1;
+        changeEnd = nextText.length;
+      }
+    }
+
+    working[fieldKey] = nextText;
+    appliedNow.push(issue.id);
+    lastChanged = { fieldKey, start: changeStart, end: changeEnd };
+
+    if (!insertedPlaceholderTarget) {
+      const phs = findBracketPlaceholders(edit.text);
+      if (phs.length > 0) {
+        insertedPlaceholderTarget = {
+          fieldKey,
+          start: changeStart + phs[0].start,
+          end: changeStart + phs[0].end
+        };
+      }
+    }
+  }
+
+  if (appliedNow.length === 0) {
+    showToast('Không tìm thấy cụm từ gốc nào trong bản nháp (có thể bạn đã chỉnh sửa trước đó).', 'warning');
+    return;
+  }
+
+  commitHistoryNow();
+
+  state.draft.findings = working.findings;
+  state.draft.impression = working.impression;
+  editors.findings.value = working.findings;
+  editors.impression.value = working.impression;
+
+  const appliedSet = new Set(Array.isArray(state.draft.appliedIssueIds) ? state.draft.appliedIssueIds : []);
+  for (const id of appliedNow) appliedSet.add(id);
+  state.draft.appliedIssueIds = Array.from(appliedSet);
+
+  updateResolvedIssueCards();
+  syncAppliedIssueCardsUI();
+  updateIssueCounts();
+  updateApplyAllButtons();
+  updateDraftPlaceholderBadge();
+  saveDraftNow();
+
+  const focusTarget = insertedPlaceholderTarget || lastChanged;
+  if (window.innerWidth > 960 && focusTarget) {
+    selectRangeInEditor(getEditorForSection(focusTarget.fieldKey), focusTarget.start, focusTarget.end);
+  }
+
+  commitHistoryNow(focusTarget?.fieldKey || 'findings');
+
+  const groupLabels = {
+    logic: 'Lỗi Logic',
+    terminology: dom.titleCardTerminology?.textContent?.replace(/^\d+\.\s*/, '') || 'Thuật ngữ & Chính tả',
+    missing: dom.titleCardMissing?.textContent?.replace(/^\d+\.\s*/, '') || 'Chi tiết bổ sung'
+  };
+  const label = groupLabels[groupKey] || 'mục này';
+  const skippedNote = skipped > 0 ? ` (bỏ qua ${skipped} mục không khớp văn bản gốc)` : '';
+  const placeholderNote = insertedPlaceholderTarget ? ' Chú ý các phần [...] in nghiêng vàng cần bổ sung!' : '';
+  showToast(`Đã áp dụng ${appliedNow.length} gợi ý trong "${label}"${skippedNote}.${placeholderNote}`);
+}
+
 function applyIssueSuggestion(issue) {
   if (!issue) return;
   if (isIssueApplied(issue.id)) {
@@ -1065,8 +1293,8 @@ function applyIssueSuggestion(issue) {
   }
 
   const fieldKey = edit.targetSection === 'impression' ? 'impression' : 'findings';
-  const textarea = getTextareaForSection(fieldKey);
-  const currentText = textarea.value || '';
+  const editor = getEditorForSection(fieldKey);
+  const currentText = editor.value || '';
 
   let nextText = currentText;
   let highlightStart = 0;
@@ -1076,7 +1304,7 @@ function applyIssueSuggestion(issue) {
     const range = findQuoteRange(currentText, issue.exact_quote);
     if (!range) {
       showToast('Không tìm thấy cụm từ gốc trong bản nháp (có thể bạn đã chỉnh sửa trước đó).', 'warning');
-      textarea.focus();
+      editor.focus();
       return;
     }
     nextText = currentText.slice(0, range.start) + edit.text + currentText.slice(range.end);
@@ -1098,7 +1326,7 @@ function applyIssueSuggestion(issue) {
   commitHistoryNow();
 
   state.draft[fieldKey] = nextText;
-  textarea.value = nextText;
+  editor.value = nextText;
 
   const appliedSet = new Set(Array.isArray(state.draft.appliedIssueIds) ? state.draft.appliedIssueIds : []);
   appliedSet.add(issue.id);
@@ -1107,16 +1335,24 @@ function applyIssueSuggestion(issue) {
   updateResolvedIssueCards();
   syncAppliedIssueCardsUI();
   updateIssueCounts();
+  updateApplyAllButtons();
+  updateDraftPlaceholderBadge();
   saveDraftNow();
 
+  const phs = findBracketPlaceholders(edit.text);
   if (window.innerWidth > 960) {
-    selectRangeInTextarea(textarea, highlightStart, highlightEnd);
+    if (phs.length > 0) {
+      selectRangeInEditor(editor, highlightStart + phs[0].start, highlightStart + phs[0].end);
+    } else {
+      selectRangeInEditor(editor, highlightStart, highlightEnd);
+    }
   }
 
   commitHistoryNow(fieldKey);
 
   const sectionName = fieldKey === 'impression' ? 'Kết luận' : 'Mô tả';
-  showToast(`Đã áp dụng gợi ý vào phần ${sectionName}.`);
+  const phNote = phs.length > 0 ? ' Chú ý phần [...] in nghiêng vàng cần bổ sung!' : '';
+  showToast(`Đã áp dụng gợi ý vào phần ${sectionName}.${phNote}`);
 }
 
 function toggleIssueDismissed(issueId, dismissed) {
@@ -1139,6 +1375,7 @@ function toggleIssueDismissed(issueId, dismissed) {
   }
 
   updateIssueCounts();
+  updateApplyAllButtons();
 }
 
 function updateIssueCounts() {
@@ -1230,15 +1467,12 @@ function renderReviewResults(result, usage, isDemo = false, reviewRole = state.d
   );
 
   updateIssueCounts();
+  updateApplyAllButtons();
   updateResolvedIssueCards();
 
-  // Render Card 4: Revised Complete Report (tô nổi các thẻ [cần bổ sung ...])
+  // Render Card 4: Revised Complete Report (tô nổi in nghiêng vàng mọi cụm [...])
   const formatRevisedHtml = (text) => {
-    const escaped = escapeHtml(text || '(Trống)');
-    return escaped.replace(
-      /(\[cần bổ sung[^\]]*\])/gi,
-      '<span class="missing-token-tag">$1</span>'
-    );
+    return formatBracketTagsHtml(text || '(Trống)');
   };
 
   dom.revisedFindings.innerHTML = formatRevisedHtml(result.revised_report?.findings);
@@ -1285,7 +1519,7 @@ function renderIssueCardList(containerEl, items, emptyText) {
           : 'Sửa thành:'
         : '';
       const replacementHtml = edit
-        ? `<div class="issue-replacement"><span class="issue-replacement-label">${escapeHtml(previewLabel)}</span>${escapeHtml(edit.text)}</div>`
+        ? `<div class="issue-replacement"><span class="issue-replacement-label">${escapeHtml(previewLabel)}</span>${formatBracketTagsHtml(edit.text)}</div>`
         : '';
 
       return `
@@ -1382,8 +1616,8 @@ function updateResolvedIssueCards() {
       badgeEl.classList.add('hidden');
       continue;
     }
-    const textarea = getTextareaForSection(issue.section);
-    const isStillPresent = Boolean(findQuoteRange(textarea.value || '', issue.exact_quote));
+    const editor = getEditorForSection(issue.section);
+    const isStillPresent = Boolean(findQuoteRange(editor.value || '', issue.exact_quote));
     badgeEl.classList.toggle('hidden', isStillPresent);
   }
 }
@@ -1403,6 +1637,7 @@ function applySelectedTemplate() {
   commitHistoryNow();
 
   state.draft.templateId = tpl.id;
+  state.draft.modality = tpl.modality;
   state.draft.clinicalContext = tpl.defaultContext;
   state.draft.findings = tpl.findings;
   state.draft.impression = tpl.impression;
@@ -1415,13 +1650,15 @@ function applySelectedTemplate() {
   saveDraftNow();
   syncDraftToInputs();
   commitHistoryNow('findings');
-  showToast(`Đã nạp mẫu ${tpl.name}.`);
+  showToast(`Đã nạp mẫu ${tpl.name} (${getModalityProfile(tpl.modality).shortLabel}).`);
 }
 
 function loadSampleErrorCase(silent = false) {
   commitHistoryNow();
 
-  state.draft.templateId = SAMPLE_ERROR_CASE.templateId;
+  const sampleTpl = getTemplateById(SAMPLE_ERROR_CASE.templateId);
+  state.draft.templateId = sampleTpl.id;
+  state.draft.modality = sampleTpl.modality;
   state.draft.clinicalContext = SAMPLE_ERROR_CASE.clinicalContext;
   state.draft.findings = SAMPLE_ERROR_CASE.findings;
   state.draft.impression = SAMPLE_ERROR_CASE.impression;
@@ -1444,7 +1681,7 @@ function loadSampleErrorCase(silent = false) {
   }
 }
 
-function applyRevisedReportToDraft() {
+function applyRevisedReportToDraft({ focusFirstPlaceholder = false } = {}) {
   const revised = state.draft.aiResult?.revised_report;
   if (!revised || (!revised.findings && !revised.impression)) {
     showToast('Không có nội dung đề xuất để áp dụng.', 'warning');
@@ -1457,25 +1694,111 @@ function applyRevisedReportToDraft() {
   state.draft.findings = revised.findings || state.draft.findings;
   state.draft.impression = revised.impression || state.draft.impression;
 
-  dom.findingsInput.value = state.draft.findings;
-  dom.impressionInput.value = state.draft.impression;
+  editors.findings.value = state.draft.findings;
+  editors.impression.value = state.draft.impression;
   updateResolvedIssueCards();
+  updateDraftPlaceholderBadge();
   saveDraftNow();
   commitHistoryNow('findings');
 
   if (window.innerWidth <= 960) {
     setMobilePane('editor');
   }
-  showToast('Đã áp dụng bản đề xuất vào trình soạn thảo. Kiểm tra các mục [cần bổ sung ...] nếu có!');
+
+  const placeholders = findBracketPlaceholdersInReport(state.draft.findings, state.draft.impression);
+  if (focusFirstPlaceholder && placeholders.length > 0) {
+    jumpToDraftPlaceholder(placeholders[0]);
+  }
+
+  if (placeholders.length > 0) {
+    showToast(
+      `Đã áp dụng bản đề xuất vào bản nháp! Còn ${placeholders.length} phần [...] in nghiêng vàng cần bổ sung hoặc xóa.`,
+      'warning'
+    );
+  } else {
+    showToast('Đã áp dụng bản đề xuất vào trình soạn thảo.');
+  }
+}
+
+// ============================================================================
+// COPY ACTIONS & UNRESOLVED [...] WARNING MODAL
+// ============================================================================
+function openCopyWarningModal({ source, formattedText, placeholders, unfilledHashCount }) {
+  state.pendingCopyWarning = { source, formattedText, placeholders, unfilledHashCount };
+
+  const count = placeholders.length;
+  const isDraft = source === 'draft';
+
+  dom.copyWarningTitle.textContent = `Cảnh báo: Còn ${count} phần [...] chưa xử lý`;
+  dom.copyWarningMessage.textContent = isDraft
+    ? `Bản nháp vẫn còn ${count} phần [...] in nghiêng vàng chưa được sửa hoặc xóa đi. Bạn nên hoàn thiện trước khi dán sang RIS/HIS:`
+    : `Bản đề xuất của AI vẫn còn ${count} phần [...] cần bác sĩ tự bổ sung theo phim thực tế. Không nên dán trực tiếp nguyên trạng sang RIS/HIS:`;
+
+  dom.copyWarningList.innerHTML = placeholders
+    .map((item, idx) => {
+      const secLabel = item.section === 'impression' ? 'Kết luận' : 'Mô tả';
+      return `
+        <li class="copy-warning-item${isDraft ? ' is-clickable' : ''}" data-warning-idx="${idx}" ${isDraft ? 'title="Bấm để nhảy tới vị trí này trong bản nháp"' : ''}>
+          <span class="badge-sec">${escapeHtml(secLabel)}</span>
+          <span class="copy-warning-token">${escapeHtml(item.text)}</span>
+        </li>
+      `;
+    })
+    .join('');
+
+  if (unfilledHashCount > 0) {
+    dom.copyWarningExtraNote.textContent = `Ngoài ra còn ${unfilledHashCount} vị trí dấu "#" chưa điền số đo.`;
+    dom.copyWarningExtraNote.classList.remove('hidden');
+  } else {
+    dom.copyWarningExtraNote.classList.add('hidden');
+  }
+
+  dom.btnCopyWarningFix.textContent = isDraft ? 'Quay lại chỉnh sửa' : 'Áp dụng vào nháp để sửa';
+  dom.copyWarningModal.classList.remove('hidden');
+}
+
+function closeCopyWarningModal() {
+  dom.copyWarningModal.classList.add('hidden');
+  state.pendingCopyWarning = null;
+}
+
+async function performConfirmedCopy() {
+  const pending = state.pendingCopyWarning;
+  if (!pending) return;
+  const { formattedText, placeholders, unfilledHashCount } = pending;
+  closeCopyWarningModal();
+
+  try {
+    await copyTextToClipboard(formattedText);
+    const hashNote = unfilledHashCount > 0 ? ` và ${unfilledHashCount} dấu "#"` : '';
+    showToast(
+      `Đã copy (Cảnh báo: vẫn còn ${placeholders.length} phần [...]${hashNote} chưa xử lý!).`,
+      'warning'
+    );
+  } catch {
+    showToast('Không thể truy cập clipboard trình duyệt.', 'error');
+  }
 }
 
 async function copyRevisedForRIS() {
   const revised = state.draft.aiResult?.revised_report;
   if (!revised) return;
   const formatted = `MÔ TẢ:\n${revised.findings || ''}\n\nKẾT LUẬN:\n${revised.impression || ''}`.trim();
+  const placeholders = findBracketPlaceholdersInReport(revised.findings, revised.impression);
+  const unfilledCount = countUnfilledHashesInDraft(revised.findings, revised.impression);
+
+  if (placeholders.length > 0) {
+    openCopyWarningModal({
+      source: 'ris',
+      formattedText: formatted,
+      placeholders,
+      unfilledHashCount: unfilledCount
+    });
+    return;
+  }
+
   try {
     await copyTextToClipboard(formatted);
-    const unfilledCount = countUnfilledHashesInDraft(revised.findings, revised.impression);
     if (unfilledCount > 0) {
       showToast(`Cảnh báo: Bản đề xuất còn ${unfilledCount} vị trí dấu "#" chưa điền số! (Đã copy)`, 'warning');
     } else {
@@ -1487,16 +1810,30 @@ async function copyRevisedForRIS() {
 }
 
 async function copyCurrentDraft() {
-  const f = dom.findingsInput.value.trim();
-  const i = dom.impressionInput.value.trim();
+  const rawF = editors.findings.value || '';
+  const rawI = editors.impression.value || '';
+  const f = rawF.trim();
+  const i = rawI.trim();
   if (!f && !i) {
     showToast('Bản nháp đang trống.', 'warning');
     return;
   }
   const formatted = `MÔ TẢ:\n${f}\n\nKẾT LUẬN:\n${i}`.trim();
+  const placeholders = findBracketPlaceholdersInReport(rawF, rawI);
+  const unfilledCount = countUnfilledHashesInDraft(f, i);
+
+  if (placeholders.length > 0) {
+    openCopyWarningModal({
+      source: 'draft',
+      formattedText: formatted,
+      placeholders,
+      unfilledHashCount: unfilledCount
+    });
+    return;
+  }
+
   try {
     await copyTextToClipboard(formatted);
-    const unfilledCount = countUnfilledHashesInDraft(f, i);
     if (unfilledCount > 0) {
       showToast(`Cảnh báo: Bản nháp còn ${unfilledCount} vị trí dấu "#" chưa điền số! (Đã copy)`, 'warning');
     } else {
@@ -1524,6 +1861,11 @@ function openSettingsModal(initialTab = 'api') {
   dom.deepseekApiKey.value = state.settings.deepseekApiKey || '';
   dom.usdToVndRate.value = state.settings.usdToVnd || 25500;
   dom.customRulesInput.value = state.settings.customRules || '';
+
+  state.abbrSearchQuery = '';
+  if (dom.abbrSearchInput) {
+    dom.abbrSearchInput.value = '';
+  }
 
   updateStatsBar(state.draft.lastUsage);
   renderAbbreviationsTable();
@@ -1562,10 +1904,56 @@ function saveSettingsFromModal() {
   showToast('Đã lưu cài đặt thành công.');
 }
 
+function normalizeVietnameseSearch(str) {
+  return String(str || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, 'd')
+    .toLowerCase()
+    .trim();
+}
+
+function highlightSearchMatch(text, rawQuery) {
+  const safeText = escapeHtml(text);
+  const q = (rawQuery || '').trim();
+  if (!q) return safeText;
+  const regex = new RegExp(`(${escapeRegExp(q)})`, 'gi');
+  return safeText.replace(regex, '<mark class="abbr-match-mark">$1</mark>');
+}
+
 function renderAbbreviationsTable() {
-  const entries = Object.entries(state.abbreviations).sort((a, b) => a[0].localeCompare(b[0]));
-  if (entries.length === 0) {
+  const allEntries = Object.entries(state.abbreviations).sort((a, b) => a[0].localeCompare(b[0]));
+  const rawQuery = (state.abbrSearchQuery || '').trim();
+  const normQuery = normalizeVietnameseSearch(rawQuery);
+
+  if (dom.btnClearAbbrSearch) {
+    dom.btnClearAbbrSearch.classList.toggle('hidden', rawQuery.length === 0);
+  }
+
+  const entries = normQuery
+    ? allEntries.filter(([key, val]) => {
+        return (
+          key.toLowerCase().includes(rawQuery.toLowerCase()) ||
+          val.toLowerCase().includes(rawQuery.toLowerCase()) ||
+          normalizeVietnameseSearch(key).includes(normQuery) ||
+          normalizeVietnameseSearch(val).includes(normQuery)
+        );
+      })
+    : allEntries;
+
+  if (dom.abbrSearchMeta) {
+    dom.abbrSearchMeta.textContent = normQuery
+      ? `Tìm thấy ${entries.length} / ${allEntries.length} phím gõ tắt khớp với "${rawQuery}".`
+      : `Tổng cộng ${allEntries.length} phím gõ tắt.`;
+  }
+
+  if (allEntries.length === 0) {
     dom.abbrTableBody.innerHTML = '<tr><td colspan="3" class="muted">Chưa có phím gõ tắt nào.</td></tr>';
+    return;
+  }
+
+  if (entries.length === 0) {
+    dom.abbrTableBody.innerHTML = `<tr><td colspan="3" class="muted">Không tìm thấy phím gõ tắt nào khớp với "${escapeHtml(rawQuery)}".</td></tr>`;
     return;
   }
 
@@ -1573,8 +1961,8 @@ function renderAbbreviationsTable() {
     .map(
       ([key, val]) => `
         <tr>
-          <td><span class="abbr-key-pill">${escapeHtml(key)}</span></td>
-          <td>${escapeHtml(val)}</td>
+          <td><span class="abbr-key-pill">${highlightSearchMatch(key, rawQuery)}</span></td>
+          <td>${highlightSearchMatch(val, rawQuery)}</td>
           <td class="col-action">
             <button type="button" class="btn btn-ghost btn-xs" data-del-abbr="${escapeHtml(key)}" title="Xóa phím tắt ${escapeHtml(key)}">✕</button>
           </td>
@@ -1601,6 +1989,10 @@ function addAbbreviationFromInput() {
 
   state.abbreviations[rawKey] = rawVal;
   saveAbbreviations(state.abbreviations);
+  if (state.abbrSearchQuery) {
+    state.abbrSearchQuery = '';
+    if (dom.abbrSearchInput) dom.abbrSearchInput.value = '';
+  }
   renderAbbreviationsTable();
   dom.newAbbrKey.value = '';
   dom.newAbbrValue.value = '';
@@ -1613,23 +2005,44 @@ function addAbbreviationFromInput() {
 // ============================================================================
 function openChecklistModal() {
   const tpl = getTemplateById(state.draft.templateId);
+  const activeModality = getActiveDraftModality();
+  const profile = getModalityProfile(activeModality);
+  const matchesTemplate = tpl.modality === activeModality;
   const isSenior = resolveReviewRole(state.settings.reviewRole) === REVIEW_ROLES.SENIOR;
+
+  const gradings = matchesTemplate ? tpl.gradingSystems : profile.fallbackGradings;
+  const items = matchesTemplate ? tpl.checklistItems : profile.fallbackChecklist;
+
   const seniorNoteHtml = isSenior
-    ? '<p class="muted" style="margin:0 0 12px;padding:8px 10px;border-radius:6px;background:var(--bg-elevated);border:1px solid var(--border-subtle);">Bạn đang ở <strong>chế độ Senior</strong>: checklist chuyên khoa bên dưới <em>không</em> được gửi kèm AI (AI chỉ soát chính tả, bố cục, đánh số, "đậm độ" &amp; logic). Chuyển sang <strong>Junior</strong> nếu muốn nhận tư vấn chuyên môn sâu.</p>'
+    ? `<p class="muted" style="margin:0 0 12px;padding:8px 10px;border-radius:6px;background:var(--bg-elevated);border:1px solid var(--border-subtle);">Bạn đang ở <strong>chế độ Senior</strong>: AI vẫn đối chiếu nghiêm ngặt thuật ngữ theo kỹ thuật <strong>${escapeHtml(profile.fullLabel)}</strong>, nhưng checklist chuyên khoa bên dưới <em>không</em> được gửi kèm. Chuyển sang <strong>Junior</strong> nếu muốn nhận tư vấn chuyên môn sâu.</p>`
     : '';
-  dom.checklistModalTitle.textContent = `Checklist động — ${tpl.name}`;
+  const mismatchNoteHtml = !matchesTemplate
+    ? `<p class="muted" style="margin:0 0 12px;padding:8px 10px;border-radius:6px;background:var(--accent-soft);border:1px solid var(--accent-border);color:var(--accent-text);">Đang chọn kỹ thuật <strong>${escapeHtml(profile.fullLabel)}</strong> (khác phương tiện mẫu "${escapeHtml(tpl.name)}") — AI sẽ đối chiếu hoàn toàn theo thuật ngữ và tiêu chí của <strong>${escapeHtml(profile.shortLabel)}</strong>.</p>`
+    : '';
+
+  dom.checklistModalTitle.textContent = matchesTemplate
+    ? `Checklist động — ${tpl.name}`
+    : `Checklist theo kỹ thuật — ${profile.fullLabel}`;
+
   dom.checklistModalBody.innerHTML = `
     ${seniorNoteHtml}
+    ${mismatchNoteHtml}
+    <div class="checklist-detail-group">
+      <h4>Thuật ngữ chuẩn của kỹ thuật ${escapeHtml(profile.shortLabel)}</h4>
+      <ul>
+        <li>${escapeHtml(profile.preferredTerms)}</li>
+      </ul>
+    </div>
     <div class="checklist-detail-group">
       <h4>Bảng phân độ chuẩn áp dụng</h4>
       <ul>
-        ${tpl.gradingSystems.map((g) => `<li><strong>${escapeHtml(g)}</strong></li>`).join('')}
+        ${gradings.map((g) => `<li><strong>${escapeHtml(g)}</strong></li>`).join('')}
       </ul>
     </div>
     <div class="checklist-detail-group">
       <h4>Tiêu chí rà soát chuyên khoa &amp; Điểm mù giải phẫu</h4>
       <ul>
-        ${tpl.checklistItems.map((c) => `<li>${escapeHtml(c)}</li>`).join('')}
+        ${items.map((c) => `<li>${escapeHtml(c)}</li>`).join('')}
       </ul>
     </div>
   `;
@@ -1651,12 +2064,24 @@ function setMobilePane(pane) {
 // EVENT BINDING
 // ============================================================================
 function bindEvents() {
-  // Template selector & checklist
+  // Template selector, modality selector & checklist
   dom.templateSelect.addEventListener('change', () => {
-    state.draft.templateId = dom.templateSelect.value;
+    const tpl = getTemplateById(dom.templateSelect.value);
+    state.draft.templateId = tpl.id;
+    state.draft.modality = tpl.modality;
+    if (dom.modalitySelect) {
+      dom.modalitySelect.value = tpl.modality;
+    }
     updateChecklistBadge();
     scheduleSaveDraft();
   });
+  if (dom.modalitySelect) {
+    dom.modalitySelect.addEventListener('change', () => {
+      state.draft.modality = resolveModality(dom.modalitySelect.value);
+      updateChecklistBadge();
+      scheduleSaveDraft();
+    });
+  }
   dom.btnApplyTemplate.addEventListener('click', applySelectedTemplate);
   dom.btnViewChecklist.addEventListener('click', openChecklistModal);
   dom.btnCloseChecklist.addEventListener('click', closeChecklistModal);
@@ -1744,20 +2169,23 @@ function bindEvents() {
     'insertParagraph'
   ]);
 
-  const bindEditableField = (el, fieldKey, { isTextarea = false } = {}) => {
-    el.addEventListener('compositionstart', () => {
+  const bindEditableField = (adapter, fieldKey, { isDraftEditor = false } = {}) => {
+    adapter.addEventListener('compositionstart', () => {
       state.history.isComposing = true;
     });
 
-    el.addEventListener('compositionend', () => {
+    adapter.addEventListener('compositionend', () => {
       state.history.isComposing = false;
-      state.draft[fieldKey] = el.value;
-      if (isTextarea) updateResolvedIssueCards();
+      state.draft[fieldKey] = adapter.value;
+      if (isDraftEditor) {
+        updateResolvedIssueCards();
+        updateDraftPlaceholderBadge();
+      }
       scheduleSaveDraft();
       scheduleHistoryCommit(fieldKey);
     });
 
-    el.addEventListener('beforeinput', (e) => {
+    adapter.addEventListener('beforeinput', (e) => {
       if (e.inputType === 'historyUndo') {
         e.preventDefault();
         performUndo();
@@ -1773,9 +2201,12 @@ function bindEvents() {
       }
     });
 
-    el.addEventListener('input', (e) => {
-      state.draft[fieldKey] = el.value;
-      if (isTextarea) updateResolvedIssueCards();
+    adapter.addEventListener('input', (e) => {
+      state.draft[fieldKey] = adapter.value;
+      if (isDraftEditor) {
+        updateResolvedIssueCards();
+        updateDraftPlaceholderBadge();
+      }
       scheduleSaveDraft();
 
       if (e.isComposing || state.history.isComposing) return;
@@ -1787,17 +2218,17 @@ function bindEvents() {
       }
     });
 
-    el.addEventListener('blur', () => {
+    adapter.addEventListener('blur', () => {
       if (!state.history.isComposing) {
         commitHistoryNow(fieldKey);
       }
     });
 
-    if (isTextarea) {
+    if (isDraftEditor) {
       // Bung phím gõ tắt khi nhấn Space hoặc Tab
-      el.addEventListener('keydown', (e) => {
+      adapter.addEventListener('keydown', (e) => {
         if (e.key === ' ' || e.key === 'Tab') {
-          const res = tryExpandAbbreviation(el, e.key, state.abbreviations, () => {
+          const res = tryExpandAbbreviation(adapter, e.key, state.abbreviations, () => {
             commitHistoryNow(fieldKey);
           });
           if (res.expanded) {
@@ -1810,8 +2241,8 @@ function bindEvents() {
   };
 
   bindEditableField(dom.clinicalContext, 'clinicalContext');
-  bindEditableField(dom.findingsInput, 'findings', { isTextarea: true });
-  bindEditableField(dom.impressionInput, 'impression', { isTextarea: true });
+  bindEditableField(editors.findings, 'findings', { isDraftEditor: true });
+  bindEditableField(editors.impression, 'impression', { isDraftEditor: true });
 
   // Editor toolbar buttons
   dom.btnLoadSample.addEventListener('click', () => loadSampleErrorCase(false));
@@ -1819,25 +2250,62 @@ function bindEvents() {
     if (!isDraftNonEmpty(state.draft)) return;
     if (!window.confirm('Xóa trắng nội dung ca hiện tại?')) return;
     commitHistoryNow();
-    state.draft = createEmptyDraft(state.draft.templateId);
+    state.draft = createEmptyDraft(state.draft.templateId, state.draft.modality);
     saveDraftNow();
     syncDraftToInputs();
     commitHistoryNow('findings');
   });
+  if (dom.btnDraftPlaceholders) {
+    dom.btnDraftPlaceholders.addEventListener('click', () => jumpToDraftPlaceholder());
+  }
 
   dom.btnCopyDraft.addEventListener('click', copyCurrentDraft);
   dom.btnUndo.addEventListener('click', performUndo);
   dom.btnRedo.addEventListener('click', performRedo);
   dom.btnReviewAI.addEventListener('click', runAIReview);
 
-  // Right pane action buttons
+  // Right pane action buttons & Apply All per major section
   dom.btnEmptyOpenSettings.addEventListener('click', () => openSettingsModal('api'));
   dom.btnErrorOpenSettings.addEventListener('click', () => openSettingsModal('api'));
   dom.btnRunDemoReview.addEventListener('click', runDemoSimulation);
   dom.btnErrorRunDemo.addEventListener('click', runDemoSimulation);
   dom.btnDismissError.addEventListener('click', () => dom.reviewErrorState.classList.add('hidden'));
   dom.btnCopyRIS.addEventListener('click', copyRevisedForRIS);
-  dom.btnApplyRevised.addEventListener('click', applyRevisedReportToDraft);
+  dom.btnApplyRevised.addEventListener('click', () => applyRevisedReportToDraft({ focusFirstPlaceholder: true }));
+
+  [dom.btnApplyAllLogic, dom.btnApplyAllTerminology, dom.btnApplyAllMissing].forEach((btn) => {
+    if (!btn) return;
+    btn.addEventListener('click', () => {
+      applyAllInGroup(btn.dataset.applyGroup);
+    });
+  });
+
+  // Copy Warning Modal actions
+  dom.btnCloseCopyWarning.addEventListener('click', closeCopyWarningModal);
+  dom.copyWarningModal.addEventListener('click', (e) => {
+    if (e.target === dom.copyWarningModal) closeCopyWarningModal();
+  });
+  dom.btnCopyWarningForce.addEventListener('click', performConfirmedCopy);
+  dom.btnCopyWarningFix.addEventListener('click', () => {
+    const pending = state.pendingCopyWarning;
+    closeCopyWarningModal();
+    if (!pending) return;
+    if (pending.source === 'ris') {
+      applyRevisedReportToDraft({ focusFirstPlaceholder: true });
+    } else if (pending.placeholders.length > 0) {
+      jumpToDraftPlaceholder(pending.placeholders[0]);
+    }
+  });
+  dom.copyWarningList.addEventListener('click', (e) => {
+    const itemEl = e.target.closest('[data-warning-idx]');
+    if (!itemEl || !state.pendingCopyWarning || state.pendingCopyWarning.source !== 'draft') return;
+    const idx = Number(itemEl.dataset.warningIdx);
+    const target = state.pendingCopyWarning.placeholders[idx];
+    closeCopyWarningModal();
+    if (target) {
+      jumpToDraftPlaceholder(target);
+    }
+  });
 
   // Settings Modal
   dom.btnOpenSettings.addEventListener('click', () => openSettingsModal('api'));
@@ -1880,7 +2348,7 @@ function bindEvents() {
     });
   });
 
-  // Abbreviations CRUD
+  // Abbreviations CRUD & Search
   dom.btnAddAbbr.addEventListener('click', addAbbreviationFromInput);
   dom.newAbbrValue.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
@@ -1888,6 +2356,33 @@ function bindEvents() {
       addAbbreviationFromInput();
     }
   });
+  if (dom.abbrSearchInput) {
+    const runAbbrSearch = () => {
+      state.abbrSearchQuery = dom.abbrSearchInput.value;
+      renderAbbreviationsTable();
+    };
+    dom.abbrSearchInput.addEventListener('input', runAbbrSearch);
+    dom.abbrSearchInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        runAbbrSearch();
+      }
+    });
+    if (dom.btnSearchAbbr) {
+      dom.btnSearchAbbr.addEventListener('click', () => {
+        runAbbrSearch();
+        dom.abbrSearchInput.focus();
+      });
+    }
+    if (dom.btnClearAbbrSearch) {
+      dom.btnClearAbbrSearch.addEventListener('click', () => {
+        dom.abbrSearchInput.value = '';
+        state.abbrSearchQuery = '';
+        renderAbbreviationsTable();
+        dom.abbrSearchInput.focus();
+      });
+    }
+  }
   dom.abbrTableBody.addEventListener('click', (e) => {
     const delBtn = e.target.closest('[data-del-abbr]');
     if (!delBtn) return;
@@ -1900,6 +2395,8 @@ function bindEvents() {
   dom.btnResetAbbr.addEventListener('click', () => {
     if (!window.confirm('Khôi phục toàn bộ bộ gõ tắt về mặc định?')) return;
     state.abbreviations = resetAbbreviations();
+    state.abbrSearchQuery = '';
+    if (dom.abbrSearchInput) dom.abbrSearchInput.value = '';
     renderAbbreviationsTable();
     showToast('Đã khôi phục bộ gõ tắt mặc định.');
   });
@@ -1908,9 +2405,14 @@ function bindEvents() {
   document.addEventListener('keydown', (e) => {
     const modalOpen =
       !dom.settingsModal.classList.contains('hidden') ||
-      !dom.checklistModal.classList.contains('hidden');
+      !dom.checklistModal.classList.contains('hidden') ||
+      !dom.copyWarningModal.classList.contains('hidden');
 
     if (e.key === 'Escape') {
+      if (!dom.copyWarningModal.classList.contains('hidden')) {
+        closeCopyWarningModal();
+        return;
+      }
       if (!dom.settingsModal.classList.contains('hidden')) {
         closeSettingsModal();
         return;
@@ -1960,6 +2462,8 @@ function bindEvents() {
 // ============================================================================
 function init() {
   cacheDom();
+  editors.findings = new DraftEditor(dom.findingsInput);
+  editors.impression = new DraftEditor(dom.impressionInput);
   loadPersistedState();
   applyTheme();
   populateTemplateSelect();

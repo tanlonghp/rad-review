@@ -126,8 +126,18 @@
     <main class="workspace" data-active-mobile-pane="editor">
       <!-- LEFT PANE: SMART RADIOLOGY EDITOR -->
       <section class="pane pane-editor" aria-label="Trình soạn thảo báo cáo">
-        <!-- Clinical Context 1-line bar -->
+        <!-- Clinical Context & Modality 1-line bar -->
         <div class="clinical-context-bar">
+          <div class="modality-control" title="Chọn kỹ thuật chụp để AI đối chiếu đúng thuật ngữ chuyên ngành">
+            <label for="modalitySelect" class="context-label">Kỹ thuật</label>
+            <select id="modalitySelect" class="select-compact select-modality" aria-label="Chọn kỹ thuật chụp">
+              <option value="CT">CT</option>
+              <option value="MRI">MRI</option>
+              <option value="US">Siêu âm</option>
+              <option value="XR">X-quang</option>
+            </select>
+          </div>
+          <div class="context-divider" aria-hidden="true"></div>
           <label for="clinicalContext" class="context-label">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
             Ngữ cảnh lâm sàng
@@ -156,6 +166,9 @@
             </button>
           </div>
           <div class="toolbar-group toolbar-right">
+            <button id="btnDraftPlaceholders" class="btn-placeholder-jump hidden" type="button" title="Bấm để nhảy nhanh tới phần [...] cần bổ sung trong bản nháp">
+              <span id="draftPlaceholderCount">0</span> mục [...]
+            </button>
             <span id="saveStatus" class="save-status">Đã lưu nháp</span>
           </div>
         </div>
@@ -170,12 +183,16 @@
               </div>
               <span class="shortcut-hint">Gõ tắt: <code>kt</code> <code>bt</code> <code>k</code> + <kbd>Space</kbd>/<kbd>Tab</kbd></span>
             </div>
-            <textarea
+            <div
               id="findingsInput"
-              class="editor-textarea"
+              class="editor-textarea editor-editable is-empty"
+              contenteditable="true"
               spellcheck="false"
-              placeholder="Nhập phần Mô tả hình ảnh (hoặc chọn mẫu báo cáo phía trên / bấm 'Tải ca mẫu có lỗi')..."
-            ></textarea>
+              role="textbox"
+              aria-multiline="true"
+              aria-label="Phần Mô tả hình ảnh"
+              data-placeholder="Nhập phần Mô tả hình ảnh (hoặc chọn mẫu báo cáo phía trên / bấm 'Tải ca mẫu có lỗi')..."
+            ></div>
           </div>
 
           <!-- Impression Block -->
@@ -188,32 +205,35 @@
                 Copy nháp
               </button>
             </div>
-            <textarea
+            <div
               id="impressionInput"
-              class="editor-textarea"
+              class="editor-textarea editor-editable is-empty"
+              contenteditable="true"
               spellcheck="false"
-              placeholder="Nhập phần Kết luận chẩn đoán..."
-            ></textarea>
+              role="textbox"
+              aria-multiline="true"
+              aria-label="Phần Kết luận chẩn đoán"
+              data-placeholder="Nhập phần Kết luận chẩn đoán..."
+            ></div>
           </div>
         </div>
 
-        <!-- Editor Footer / Primary Action -->
+        <!-- Editor Footer / Primary Action (Icon-only Undo, Redo, AI Review) -->
         <div class="editor-footer">
           <div class="history-controls" role="group" aria-label="Hoàn tác và làm lại">
-            <button id="btnUndo" class="btn btn-secondary btn-sm" type="button" title="Hoàn tác (Ctrl+Z)" aria-label="Hoàn tác" disabled>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>
-              <span>Hoàn tác</span>
+            <button id="btnUndo" class="btn btn-secondary btn-icon-action" type="button" title="Hoàn tác (Ctrl+Z)" aria-label="Hoàn tác" disabled>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>
             </button>
-            <button id="btnRedo" class="btn btn-secondary btn-sm" type="button" title="Làm lại (Ctrl+Y hoặc Ctrl+Shift+Z)" aria-label="Làm lại" disabled>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3L21 13"/></svg>
-              <span>Làm lại</span>
+            <button id="btnRedo" class="btn btn-secondary btn-icon-action" type="button" title="Làm lại (Ctrl+Y hoặc Ctrl+Shift+Z)" aria-label="Làm lại" disabled>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3L21 13"/></svg>
             </button>
           </div>
           <div class="footer-actions">
-            <button id="btnReviewAI" class="btn btn-primary" type="button" title="Gửi bản nháp cho AI rà soát (Ctrl + Enter)">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 2a4 4 0 0 1 4 4v1h1a3 3 0 0 1 0 6h-1v1a4 4 0 0 1-8 0v-1H7a3 3 0 0 1 0-6h1V6a4 4 0 0 1 4-4z"/><circle cx="12" cy="10" r="1"/></svg>
-              <span>Rà soát AI</span>
-              <kbd class="kbd-light">Ctrl+Enter</kbd>
+            <button id="btnReviewAI" class="btn btn-primary btn-icon-primary" type="button" title="Rà soát AI (Ctrl + Enter)" aria-label="Rà soát AI (Ctrl + Enter)">
+              <svg class="icon-ai-review" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/>
+                <path d="M20 3v4"/><path d="M22 5h-4"/>
+              </svg>
             </button>
           </div>
         </div>
@@ -302,7 +322,12 @@
                   <span class="card-icon logic" aria-hidden="true">!</span>
                   <h3>1. Lỗi Logic &amp; Khớp Mô tả – Kết luận</h3>
                 </div>
-                <span id="countLogic" class="card-count">0</span>
+                <div class="card-header-actions">
+                  <button id="btnApplyAllLogic" class="btn-apply-all hidden" type="button" data-apply-group="logic" title="Áp dụng toàn bộ gợi ý sửa trong mục này vào bản nháp">
+                    Apply all
+                  </button>
+                  <span id="countLogic" class="card-count">0</span>
+                </div>
               </header>
               <div id="listLogic" class="issue-list"></div>
             </article>
@@ -314,7 +339,12 @@
                   <span class="card-icon term" aria-hidden="true">Aa</span>
                   <h3 id="titleCardTerminology">2. Thuật ngữ &amp; Gợi ý phân độ</h3>
                 </div>
-                <span id="countTerminology" class="card-count">0</span>
+                <div class="card-header-actions">
+                  <button id="btnApplyAllTerminology" class="btn-apply-all hidden" type="button" data-apply-group="terminology" title="Áp dụng toàn bộ gợi ý sửa trong mục này vào bản nháp">
+                    Apply all
+                  </button>
+                  <span id="countTerminology" class="card-count">0</span>
+                </div>
               </header>
               <div id="listTerminology" class="issue-list"></div>
             </article>
@@ -326,7 +356,12 @@
                   <span class="card-icon missing" aria-hidden="true">+</span>
                   <h3 id="titleCardMissing">3. Chi tiết chuyên môn còn thiếu</h3>
                 </div>
-                <span id="countMissing" class="card-count">0</span>
+                <div class="card-header-actions">
+                  <button id="btnApplyAllMissing" class="btn-apply-all hidden" type="button" data-apply-group="missing" title="Áp dụng toàn bộ gợi ý sửa trong mục này vào bản nháp">
+                    Apply all
+                  </button>
+                  <span id="countMissing" class="card-count">0</span>
+                </div>
               </header>
               <div id="listMissing" class="issue-list"></div>
             </article>
@@ -493,6 +528,24 @@
           </div>
           <p class="form-help">Gõ phím tắt rồi nhấn <kbd>Space</kbd> hoặc <kbd>Tab</kbd> trong ô soạn thảo. Dùng <code>#</code> ở cuối cho các phím tắt đo kích thước (VD: <code>kích thước #</code>).</p>
 
+          <div class="abbr-search-row">
+            <div class="abbr-search-input-wrap">
+              <input
+                id="abbrSearchInput"
+                type="text"
+                class="form-input abbr-search-input"
+                placeholder="Tìm phím tắt hoặc nội dung (vd: đậm độ, kt, hpt, kich thuoc)..."
+                autocomplete="off"
+              />
+              <button id="btnClearAbbrSearch" class="btn-clear-search hidden" type="button" title="Xóa từ khóa tìm kiếm" aria-label="Xóa tìm kiếm">✕</button>
+            </div>
+            <button id="btnSearchAbbr" class="btn btn-secondary btn-sm" type="button" title="Tìm kiếm phím gõ tắt">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+              Tìm kiếm
+            </button>
+          </div>
+          <div id="abbrSearchMeta" class="abbr-search-meta muted"></div>
+
           <div class="abbr-table-wrap">
             <table class="abbr-table">
               <thead>
@@ -533,6 +586,28 @@
       <div class="modal-footer">
         <span class="muted">Tự động đính kèm theo mẫu cơ quan để tối ưu token.</span>
         <button id="btnCloseChecklistFooter" class="btn btn-secondary btn-sm" type="button">Đã hiểu</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Copy Warning Modal (Unresolved [...] placeholders) -->
+  <div id="copyWarningModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="copyWarningTitle">
+    <div class="modal-dialog modal-sm copy-warning-dialog">
+      <div class="modal-header copy-warning-header">
+        <div class="copy-warning-head-title">
+          <span class="copy-warning-icon" aria-hidden="true">!</span>
+          <h2 id="copyWarningTitle">Cảnh báo: Còn phần [...] chưa xử lý</h2>
+        </div>
+        <button id="btnCloseCopyWarning" class="btn btn-icon" type="button" aria-label="Đóng cảnh báo">✕</button>
+      </div>
+      <div class="modal-body">
+        <p id="copyWarningMessage" class="copy-warning-desc"></p>
+        <ul id="copyWarningList" class="copy-warning-list"></ul>
+        <p id="copyWarningExtraNote" class="copy-warning-extra hidden"></p>
+      </div>
+      <div class="modal-footer copy-warning-footer">
+        <button id="btnCopyWarningForce" class="btn btn-amber btn-sm" type="button">Vẫn copy</button>
+        <button id="btnCopyWarningFix" class="btn btn-primary btn-sm" type="button">Quay lại chỉnh sửa</button>
       </div>
     </div>
   </div>
